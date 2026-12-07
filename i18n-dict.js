@@ -1,5 +1,11 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+"المنيو الجديد بالصور": "New menu with photos",
+"استبدل المنيو": "Replace menu",
+"تم تحديث المنيو بالصور الجديدة": "Menu updated with the new photos",
+"الأسعار مبدئية وتقدر تعدّلها بعدين": "Prices are a starting point you can edit later",
+"تنحذف كل الأصناف الحالية، وتنضاف": "All current items are deleted, and",
+"أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات": "new items with photos are added (hot coffee, cold drinks, desserts",
 "حذف": "Delete",
 "سحب": "Withdraw",
 "سطر": "Line",

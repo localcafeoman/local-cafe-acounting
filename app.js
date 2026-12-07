@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796667392';
+import {DICT} from './i18n-dict.js?v=1796668407';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -139,14 +139,40 @@ F.onAuthStateChanged(auth, user => {
 });
 const firstPage = () => (me && (me.perms.find(p => p !== 'pos') || 'orders')) || '';
 
+/* The café's real menu with its own photos (files in menu/). Prices are a starting point the owner edits. */
+const MENU_CATS = [['hot', 'قهوة ساخنة', 'Hot coffee'], ['cold', 'مشروبات باردة', 'Cold drinks'], ['sweet', 'حلويات', 'Desserts']];
+const MENU_ITEMS = [
+  ['أمريكانو', 'Americano', 'hot', 1.2, .3, 'إسبريسو مع ماء حار', 'Espresso with hot water', 'americano'],
+  ['لاتيه', 'Latte', 'hot', 1.6, .45, 'إسبريسو مع حليب مخملي ناعم', 'Espresso with silky milk', 'latte'],
+  ['كابتشينو', 'Cappuccino', 'hot', 1.5, .42, 'رغوة كثيفة ورشة كاكاو', 'Thick foam with a dusting of cocoa', 'cappuccino'],
+  ['فلات وايت', 'Flat White', 'hot', 1.7, .48, 'دبل شوت بحليب قليل', 'Double shot with a little milk', 'flat-white'],
+  ['سبانش لاتيه', 'Spanish Latte', 'hot', 1.9, .55, 'حليب مكثف محلى بلمسة كريمية', 'Sweetened condensed milk, creamy touch', 'spanish-latte'],
+  ['موكا', 'Mocha', 'hot', 1.8, .55, 'إسبريسو مع شوكولاتة وحليب', 'Espresso with chocolate and milk', 'mocha'],
+  ['آيس لاتيه بستاشيو', 'Iced Pistachio Latte', 'cold', 2.3, .75, 'لاتيه بارد مع صوص الفستق', 'Iced latte with pistachio sauce', 'iced-pistachio'],
+  ['كركديه بالليمون', 'Iced Hibiscus Lemon', 'cold', 1.5, .35, 'كركديه بارد مع شريحة ليمون', 'Iced hibiscus with a slice of lemon', 'iced-hibiscus'],
+  ['آيس بيري', 'Iced Berry', 'cold', 1.6, .4, 'توت أحمر منعش على الثلج', 'Refreshing red berries over ice', 'iced-berry'],
+  ['آيس تي خوخ', 'Peach Iced Tea', 'cold', 1.6, .4, 'شاي بارد مع قطع الخوخ', 'Iced tea with peach slices', 'peach-tea'],
+  ['موهيتو توت', 'Blueberry Mojito', 'cold', 1.8, .5, 'توت أزرق ونعناع وليمون', 'Blueberry, mint and lime', 'blueberry-mojito'],
+  ['تشيز كيك مانجو', 'Mango Cheesecake', 'sweet', 2.0, .8, 'قطعة تشيز كيك بالمانجو', 'Mango cheesecake slice', 'mango-cheesecake'],
+  ['تشيز كيك شوكولاتة', 'Chocolate Cheesecake', 'sweet', 2.0, .8, 'تشيز كيك مع صوص الشوكولاتة', 'Cheesecake with chocolate sauce', 'choc-cheesecake'],
+  ['كيكة الجزر', 'Carrot Cake', 'sweet', 1.8, .7, 'كيكة الجزر بكريمة الجبن', 'Carrot cake with cream cheese', 'carrot-cake'],
+  ['كيكة شوكولاتة بندق', 'Chocolate Hazelnut Cake', 'sweet', 2.0, .8, 'شوكولاتة غنية مع البندق', 'Rich chocolate with hazelnut', 'choc-hazelnut-cake'],
+  ['براونيز', 'Brownie', 'sweet', 1.5, .5, 'براونيز شوكولاتة طازج', 'Fresh chocolate brownie', 'brownie']];
+function writeMenu(b) {
+  MENU_CATS.forEach(([id, name, nameEn], i) => b.set(F.doc(db, 'cats', id), {name, nameEn, ord: i}));
+  MENU_ITEMS.forEach(([name, nameEn, cat, price, cost, desc, descEn, img], i) => b.set(F.doc(db, 'products', uid(10)), {name, nameEn, cat, price, cost, desc, descEn, active: true, img: 'menu/' + img + '.jpg', ord: i}));
+}
+async function replaceMenu() {
+  const keep = new Set(MENU_CATS.map(c => c[0]));
+  try { const b = F.writeBatch(db); S.products.forEach(p => b.delete(F.doc(db, 'products', p.id))); S.cats.filter(c => !keep.has(c.id)).forEach(c => b.delete(F.doc(db, 'cats', c.id)));
+    writeMenu(b); b.set(F.doc(db, 'settings', 'main'), {best: []}, {merge: true}); await b.commit(); closeSheet(); toast('تم تحديث المنيو بالصور الجديدة'); } catch (e) { fail(e); }
+}
 function seedMenu() {
   const cats = [['hot', 'قهوة ساخنة'], ['cold', 'مشروبات باردة'], ['spec', 'مختصة'], ['sweet', 'حلويات']];
   const P = [['لاتيه', 'hot', 1.6, .45, 'إسبريسو مع حليب مخملي ناعم'], ['كابتشينو', 'hot', 1.5, .42, 'رغوة كثيفة وطعم متوازن'], ['سبانش لاتيه', 'hot', 1.9, .55, 'حليب مكثف محلى بلمسة كريمية'], ['فلات وايت', 'hot', 1.7, .48, 'دبل شوت بحليب قليل'],
     ['آيس لاتيه', 'cold', 1.8, .5, 'لاتيه بارد على الثلج'], ['آيس سبانش', 'cold', 2.1, .6, 'المفضل عند زبائن لوكال'], ['كولد برو', 'cold', 1.9, .4, 'منقوع 18 ساعة، منعش وناعم'], ['ماتشا لاتيه', 'cold', 2.2, .7, 'ماتشا ياباني مع حليب'],
     ['V60', 'spec', 2.3, .65, 'محصول اليوم بالتقطير اليدوي'], ['قهوة عمانية', 'spec', 1.2, .25, 'بالهيل والزعفران مع تمر'], ['كوكيز لوكال', 'sweet', 1.0, .3, 'شوكولاتة بلجيكية'], ['تشيز كيك', 'sweet', 2.0, .8, 'قطعة سان سباستيان']];
-  const b = F.writeBatch(db);
-  cats.forEach(([id, name], i) => b.set(F.doc(db, 'cats', id), {name, ord: i}));
-  P.forEach(([name, cat, price, cost, desc], i) => b.set(F.doc(db, 'products', uid(10)), {name, cat, price, cost, desc, active: true, img: '', ord: i}));
+  const b = F.writeBatch(db); writeMenu(b);
   b.set(F.doc(db, 'settings', 'main'), DEF_SETTINGS, {merge: true});
   return b.commit();
 }
@@ -921,7 +947,7 @@ function custForm() {
 
 /* ---------- products ---------- */
 function vProducts() {
-  return PH('الأصناف والأقسام', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
+  return PH('الأصناف والأقسام', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row">${isOwner() ? `<button class="btn" data-act="menu-replace"><i data-lucide="images"></i> المنيو الجديد بالصور</button>` : ''}<button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
   S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th><th class="n">التكلفة</th><th class="n">الهامش</th><th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td><td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td><td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
@@ -1112,6 +1138,8 @@ document.addEventListener('click', e => {
     'po-new': () => poForm(), 'po-edit': () => poForm(d.id), 'po-receive': () => poReceive(d.id),
     grp: () => { const g = t.closest('.grp'), open = !g.classList.contains('open'); g.classList.toggle('open', open); (open ? openGrp : closedGrp).add(d.g); (open ? closedGrp : openGrp).delete(d.g); },
     drawer: () => { drawer = !drawer; $('.shell')?.classList.toggle('drawer', drawer); },
+    'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
+    'menu-replace-ok': () => replaceMenu(),
     'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
