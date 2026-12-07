@@ -50,7 +50,7 @@ service cloud.firestore {
     // Orders.
     function okNum(x) { return x is number && x >= 0 && x < 1000; }
     function validOrder(d) {
-      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone'])
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor'])
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
         && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
         && d.items is list && d.items.size() > 0 && d.items.size() <= 40
@@ -58,7 +58,9 @@ service cloud.firestore {
         && d.status == 'new' && d.giftDone == false
         && d.name is string && d.name.size() <= 60 && d.phone is string && d.phone.size() <= 20 && d.note is string && d.note.size() <= 200
         && (d.coupon == '' || get(/databases/$(database)/documents/coupons/$(d.coupon)).data.active == true)
-        && (d.gift == '' || get(/databases/$(database)/documents/gifts/$(d.gift)).data.balance >= d.giftUse);
+        && (d.gift == '' || get(/databases/$(database)/documents/gifts/$(d.gift)).data.balance >= d.giftUse)
+        && (!('giftFor' in d) || (get(/databases/$(database)/documents/gifts/$(d.giftFor)).data.status == 'pending'
+             && get(/databases/$(database)/documents/gifts/$(d.giftFor)).data.amount == d.total));
     }
     match /orders/{id} {
       allow get: if true;
@@ -82,7 +84,17 @@ service cloud.firestore {
     match /gifts/{code} {
       allow get: if true;
       allow list: if can('gifts') || can('dashboard');
-      allow create, delete: if can('gifts');
+      allow delete: if can('gifts');
+      // Staff issue active cards; a customer may only request a card that waits for payment.
+      allow create: if can('gifts') || (
+        request.resource.data.keys().hasOnly(['from', 'to', 'toPhone', 'msg', 'amount', 'balance', 'at', 'paid', 'status', 'by'])
+        && request.resource.data.status == 'pending' && request.resource.data.paid == false && request.resource.data.balance == 0
+        && request.resource.data.amount is number && request.resource.data.amount >= 1 && request.resource.data.amount <= 50
+        && request.resource.data.from is string && request.resource.data.from.size() <= 60
+        && request.resource.data.to is string && request.resource.data.to.size() <= 60
+        && request.resource.data.toPhone is string && request.resource.data.toPhone.size() <= 20
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 200
+        && code.size() >= 8);
       allow update: if can('gifts') || can('orders') || can('pos');
     }
 
