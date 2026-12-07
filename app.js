@@ -2,6 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
+import {DICT} from './i18n-dict.js';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,10 +13,37 @@ const money = v => `<span class="money">${omr(v)} <small>ر.ع</small></span>`;
 const pad = n => String(n).padStart(2, '0');
 const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const today = () => dayKey(Date.now());
-const fmtTime = t => new Date(t).toLocaleTimeString('ar-OM', {hour: 'numeric', minute: '2-digit'});
-const fmtDate = t => new Date(t).toLocaleDateString('ar-OM', {day: 'numeric', month: 'short'});
+/* ---------- language: Arabic (default) or English. Screens are written in Arabic and translated on the fly. ---------- */
+let LANG = (() => { try { return localStorage.getItem('lc.lang') === 'en' ? 'en' : 'ar'; } catch (e) { return 'ar'; } })();
+const LOC = () => LANG === 'en' ? 'en-GB' : 'ar-OM';
+const AR = /[\u0600-\u06FF]/;
+let trKeys = null, trRe = null, trExtra = {};
+function trBuild() {
+  trExtra = {}; (S?.products || []).forEach(p => { if (p.nameEn) trExtra[p.name] = p.nameEn; if (p.descEn && p.desc) trExtra[p.desc] = p.descEn; }); (S?.cats || []).forEach(c => { if (c.nameEn) trExtra[c.name] = c.nameEn; });
+  const all = {...DICT, ...trExtra}; trKeys = all;
+  const ks = Object.keys(all).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  trRe = new RegExp(`(?<![\\u0600-\\u06FF])(${ks.join('|')})(?![\\u0600-\\u06FF])`, 'g');
+}
+const tr = str => { if (LANG !== 'en' || !str || !AR.test(str)) return str; if (!trRe) trBuild(); const t = str.trim(); if (trKeys[t]) return str.replace(t, trKeys[t]); return str.replace(trRe, m => trKeys[m]).replace(/،/g, ',').replace(/؟/g, '?'); };
+function trNode(root) {
+  if (LANG !== 'en' || !root) return;
+  if (root.nodeType === 3) { if (AR.test(root.nodeValue)) root.nodeValue = tr(root.nodeValue); return; }
+  if (root.nodeType !== 1 || root.closest?.('[data-notr]')) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n = root;
+  do { if (n.nodeType === 3) { if (AR.test(n.nodeValue) && !n.parentElement?.closest('textarea,[data-notr]')) n.nodeValue = tr(n.nodeValue); }
+    else for (const a of ['placeholder', 'aria-label', 'title']) { const v = n.getAttribute?.(a); if (v && AR.test(v)) n.setAttribute(a, tr(v)); } } while ((n = w.nextNode()));
+}
+const trObs = new MutationObserver(ms => { if (LANG !== 'en') return; for (const m of ms) { if (m.type === 'characterData') { if (AR.test(m.target.nodeValue)) m.target.nodeValue = tr(m.target.nodeValue); } else m.addedNodes.forEach(trNode); } });
+function applyLang() {
+  document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
+  trObs.disconnect(); if (LANG === 'en') { trBuild(); trObs.observe(document.body, {childList: true, subtree: true, characterData: true}); trNode(document.body); }
+}
+function setLang(l) { LANG = l; try { localStorage.setItem('lc.lang', l); } catch (e) {} closeSheet(); applyLang(); render(); }
+const langBtn = (cls = 'btn sm') => `<button class="${cls} langbtn" data-act="lang" data-notr aria-label="Language / اللغة">${LANG === 'en' ? 'عربي' : 'EN'}</button>`;
+const fmtTime = t => new Date(t).toLocaleTimeString(LOC(), {hour: 'numeric', minute: '2-digit'});
+const fmtDate = t => new Date(t).toLocaleDateString(LOC(), {day: 'numeric', month: 'short'});
 const fmtDT = t => `${fmtDate(t)} · ${fmtTime(t)}`;
-const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'الآن' : m < 60 ? `قبل ${m} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : fmtDate(t); };
+const ago = t => { const m = Math.round((Date.now() - t) / 60000); return LANG === 'en' ? (m < 1 ? 'now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : fmtDate(t)) : m < 1 ? 'الآن' : m < 60 ? `قبل ${m} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : fmtDate(t); };
 const phoneIntl = p => { p = String(p || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); if (p.length === 8) p = '968' + p; return p; };
 const icons = () => { try { lucide.createIcons(); } catch (e) {} };
 const baseURL = () => location.origin + location.pathname.replace(/index\.html$/, '');
@@ -52,7 +80,7 @@ const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(
 /* public data: settings, menu. The last copy is kept on the phone so the menu opens instantly next time. */
 const MENU_KEY = 'lc.menu.v1';
 try { const m = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); if (m && m.products?.length) { S.settings = {...DEF_SETTINGS, ...m.settings}; S.cats = m.cats; S.products = m.products; ready.menu = true; } } catch (e) {}
-let mcT = 0; const saveMenu = () => { clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
+let mcT = 0; const saveMenu = () => { trRe = null; clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
 F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'products'), snap => { S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; saveMenu(); soon(); }, () => { ready.menu = true; soon(); });
@@ -264,7 +292,7 @@ function renderMenu(bannerText) {
   $('#app').innerHTML = `<div class="cust">
   <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : ''}<span class="sp"></span>
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
-   <button class="btn sm icon" data-act="install" aria-label="تثبيت التطبيق"><i data-lucide="download"></i></button>
+   <button class="btn sm icon" data-act="install" aria-label="تثبيت التطبيق"><i data-lucide="download"></i></button>${langBtn()}
 </div>
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-white.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
     <div class="feats"><span><i data-lucide="car"></i>نوصل لسيارتك</span><span><i data-lucide="credit-card"></i>دفع أونلاين</span><span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div>
@@ -549,7 +577,7 @@ let loginMode = 'in';
 function renderLogin() {
   const setup = ready.setup === false;
   const mode = setup ? 'setup' : loginMode;
-  $('#app').innerHTML = `<div class="login"><form class="card" id="lf" novalidate><img src="logo-green.png" alt="Local" style="width:150px;margin:auto">
+  $('#app').innerHTML = `<div class="login">${langBtn('btn sm langfloat')}<form class="card" id="lf" novalidate><img src="logo-green.png" alt="Local" style="width:150px;margin:auto">
   <div><h2>${mode === 'setup' ? 'إنشاء حساب المالك' : mode === 'reset' ? 'استعادة كلمة المرور' : 'تسجيل الدخول'}</h2><p class="mute" style="margin:6px 0 0">${mode === 'setup' ? 'أول مرة؟ سجّل حساب صاحب الكافيه، وبعدها تضيف الموظفين من داخل التطبيق.' : mode === 'reset' ? 'نرسل لك رابط تغيير كلمة المرور على إيميلك.' : 'أدخل إيميلك وكلمة المرور'}</p></div>
   ${mode === 'setup' ? '<label class="f" style="text-align:start">الاسم<input class="in" name="name" autocomplete="name" required></label>' : ''}
   <label class="f" style="text-align:start">الإيميل<input class="in" name="email" type="email" dir="ltr" autocomplete="username" required></label>
@@ -590,7 +618,7 @@ function renderStaff(r) {
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
   const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
   $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
-   <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a></nav>
+   <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="logo-white.png" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="sound" aria-label="الصوت"><i data-lucide="${soundOn ? 'bell-ring' : 'bell-off'}"></i></button><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
   <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length + 1},minmax(0,1fr))">${tabs.map(k => { const p = PERMS.find(x => x[0] === k); return `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${p[2]}"></i>${p[1].split(' ')[0]}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`; }).join('')}<a href="#more" class="${r === 'more' || !tabs.includes(r) ? 'on' : ''}"><i data-lucide="layout-grid"></i>المزيد</a></nav></div>`;
@@ -598,7 +626,7 @@ function renderStaff(r) {
 }
 function renderDenied() { $('#app').innerHTML = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
-function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0])).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a></div>`; }
+function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0])).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (days - 1)); return t >= s.getTime(); };
@@ -624,7 +652,7 @@ function vDashboard() {
   const payTot = Object.values(pay).reduce((a, b) => a + b, 0) || 1;
   const qrShare = s.cnt ? Math.round(s.os.filter(o => o.source === 'qr').length / s.cnt * 100) : 0;
   const lbl = {1: 'اليوم', 7: 'آخر ٧ أيام', 30: 'آخر ٣٠ يوم'}[period];
-  return PH(`أهلاً ${esc(me.name)}`, `ملخص ${lbl} · ${new Date().toLocaleDateString('ar-OM', {weekday: 'long', day: 'numeric', month: 'long'})}`, `<div class="seg" id="perSeg">${[[1, 'اليوم'], [7, '٧ أيام'], [30, '٣٠ يوم']].map(([d, n]) => `<button class="${period === d ? 'on' : ''}" data-per="${d}">${n}</button>`).join('')}</div>`) +
+  return PH(`أهلاً ${esc(me.name)}`, `ملخص ${lbl} · ${new Date().toLocaleDateString(LOC(), {weekday: 'long', day: 'numeric', month: 'long'})}`, `<div class="seg" id="perSeg">${[[1, 'اليوم'], [7, '٧ أيام'], [30, '٣٠ يوم']].map(([d, n]) => `<button class="${period === d ? 'on' : ''}" data-per="${d}">${n}</button>`).join('')}</div>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="wallet"></i> المبيعات</span><span class="v">${omr(s.sales)}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${delta(s.sales, s.ps)} عن الفترة السابقة</span></div>
   <div class="card kpi"><span class="l"><i data-lucide="receipt"></i> عدد الطلبات</span><span class="v">${s.cnt}</span><span class="small mute">${qrShare}% من QR</span></div>
   <div class="card kpi"><span class="l"><i data-lucide="coffee"></i> متوسط الطلب</span><span class="v">${omr(s.avg)}<small>ر.ع</small></span><span class="small mute">${activeCount()} طلب نشط الآن</span></div>
@@ -639,7 +667,7 @@ function drawChart() {
   const box = $('#chart'); if (!box) return;
   let pts;
   if (period === 1) { const h = Array(24).fill(0); S.orders.filter(o => valid(o) && dayKey(o.at) === today()).forEach(o => h[new Date(o.at).getHours()] += amt(o)); pts = h.slice(6, 24).map((v, i) => [String(i + 6), v]); }
-  else { pts = []; for (let d = period - 1; d >= 0; d--) { const x = new Date(); x.setDate(x.getDate() - d); const k = dayKey(x); pts.push([period > 7 ? String(x.getDate()) : x.toLocaleDateString('ar-OM', {weekday: 'short'}), S.orders.filter(o => valid(o) && dayKey(o.at) === k).reduce((a, o) => a + amt(o), 0)]); } }
+  else { pts = []; for (let d = period - 1; d >= 0; d--) { const x = new Date(); x.setDate(x.getDate() - d); const k = dayKey(x); pts.push([period > 7 ? String(x.getDate()) : x.toLocaleDateString(LOC(), {weekday: 'short'}), S.orders.filter(o => valid(o) && dayKey(o.at) === k).reduce((a, o) => a + amt(o), 0)]); } }
   const draw = () => {
     const W = box.clientWidth, H = box.clientHeight; if (!W) return;
     const max = Math.max(...pts.map(p => p[1]), 1); const nice = Math.ceil(max / 10) * 10 || 10;
@@ -786,6 +814,7 @@ function vProducts() {
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
+  <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
   <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}</div>
   <div class="grid3"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label><label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label></div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
@@ -793,7 +822,7 @@ function prodForm(id) {
     $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const m = 420, k = Math.min(1, m / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); img = c.toDataURL('image/jpeg', .72); $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; }; im.src = r.result; }; r.readAsDataURL(f); };
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
-      const rec = {name: d.name.trim(), desc: d.desc.trim(), cat: d.cat, price: +d.price, cost: +d.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
+      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: +d.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => { remove('products', id); closeSheet(); };
   });
 }
@@ -927,13 +956,14 @@ document.addEventListener('click', e => {
   e.preventDefault();
   ({checkout, install, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => soundOn ? (soundOn = false, render()) : enableSound(), 'close-day': closeDay, csv: exportCSV,
     'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => prodForm(), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
-    'cat-new': () => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const n = new FormData(ev.target).get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, ord: S.cats.length}); closeSheet(); }; }),
+    'cat-new': () => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; }),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'use-gift': async () => { const g = await fetchGift(d.code); if (!g || !(g.balance > 0)) return toast('الهدية غير متاحة');
       cartMeta.gift = g; posMode = false; if (!ck.name) ck.name = g.to || ''; if (!ck.phone) ck.phone = g.toPhone || '';
       if (g.items?.length) { cart = []; g.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); if (p) addLine(p, defSel(p), i.qty); }); go('menu'); setTimeout(checkout, 300); } else go('menu'); },
+    lang: () => setLang(LANG === 'en' ? 'ar' : 'en'),
     'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
@@ -942,5 +972,6 @@ function renderMenuKeep() { const y = scrollY; renderMenu(); scrollTo(0, y); }
 
 setInterval(() => { const r = route(); if (me && r === 'orders' && !$('#layer').innerHTML) render(); }, 30000);
 
+applyLang();
 render();
 }

@@ -14,6 +14,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="modulepreload" href="fb.js">
 <link rel="modulepreload" href="app.js">
+<link rel="modulepreload" href="i18n-dict.js">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -167,6 +168,8 @@ textarea.in{min-height:80px;resize:vertical}
 .gp-art>svg{width:42px;height:42px}.gp-art>img{width:100%;height:100%;object-fit:cover}
 .gp-row .qty{display:flex;align-items:center;gap:8px}.gp-row .qty b{min-width:16px;text-align:center}
 .giftcard .gitems{display:flex;flex-wrap:wrap;gap:6px}.giftcard .gitems span{background:rgb(255 255 255/.14);border-radius:999px;padding:5px 12px;font-size:16px}
+[dir=ltr] .lucide-chevron-left,[dir=ltr] .lucide-chevron-right,[dir=ltr] .lucide-arrow-left,[dir=ltr] .lucide-arrow-right{transform:scaleX(-1)}
+.langbtn{font-weight:700;min-width:44px}.langfloat{position:absolute;top:calc(env(safe-area-inset-top) + 14px);inset-inline-end:14px}
 .giftban{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--maroon-l);color:var(--maroon-t)}
 .giftban>svg{width:22px;height:22px;flex:none}.giftban .sp{display:grid;gap:2px}.giftban small{opacity:.85}
 .ord.isgift{border-inline-start-color:var(--maroon)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--maroon) 6%,var(--paper)),var(--paper) 40%)}
@@ -292,7 +295,7 @@ textarea.in{min-height:80px;resize:vertical}
 .ord li{display:flex;gap:8px}
 .ord li b{min-width:28px;color:var(--maroon-t)}
 .toast{position:fixed;z-index:80;inset:auto 0 calc(90px + env(safe-area-inset-bottom)) 0;margin:auto;width:max-content;max-width:90vw;background:var(--green-d);color:#fff;padding:12px 18px;border-radius:14px;box-shadow:var(--sh);animation:up .25s;display:flex;gap:8px;align-items:center}
-.login{min-height:100dvh;display:grid;place-items:center;background:var(--green);padding:24px}
+.login{position:relative;min-height:100dvh;display:grid;place-items:center;background:var(--green);padding:24px}
 .login .card{width:min(400px,100%);padding:28px;display:grid;gap:16px;text-align:center}
 .pin{display:flex;justify-content:center;gap:10px;direction:ltr}
 .pin i{width:16px;height:16px;border-radius:50%;border:2px solid var(--green-t)}
