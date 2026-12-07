@@ -1,0 +1,101 @@
+rules_version = '2';
+// Local Cafe: who may read and write what.
+// Customers (not signed in): read the menu, send an order, follow their own order by its link, check a coupon or gift code.
+// Staff (signed in, with a record in /staff): only the sections their permissions allow.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function staffDoc() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }
+    function isStaff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && staffDoc().active == true; }
+    function can(p) { return isStaff() && staffDoc().perms.hasAny([p]); }
+    function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
+
+    // Café settings and menu: everyone reads, only permitted staff edit.
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if can('settings');
+    }
+    match /cats/{id} {
+      allow read: if true;
+      allow write: if can('products');
+    }
+    match /products/{id} {
+      allow read: if true;
+      allow write: if can('products');
+    }
+
+    // First owner account: allowed once, before setup exists.
+    match /meta/setup {
+      allow read: if true;
+      allow create: if signedIn() && !setupDone() && request.resource.data.owner == request.auth.uid;
+    }
+    // Order number counter: may only go up by one.
+    match /meta/counter {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 101;
+      allow update: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
+    }
+
+    // Staff records and permissions.
+    match /staff/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || can('staff'));
+      allow create: if (signedIn() && request.auth.uid == uid && !setupDone()
+                        && getAfter(/databases/$(database)/documents/meta/setup).data.owner == uid
+                        && request.resource.data.role == 'owner')
+                    || can('staff');
+      allow update, delete: if can('staff');
+    }
+
+    // Orders.
+    function okNum(x) { return x is number && x >= 0 && x < 1000; }
+    function validOrder(d) {
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone'])
+        && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
+        && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
+        && d.items is list && d.items.size() > 0 && d.items.size() <= 40
+        && okNum(d.sub) && okNum(d.disc) && okNum(d.giftUse) && okNum(d.total) && okNum(d.vat)
+        && d.status == 'new' && d.giftDone == false
+        && d.name is string && d.name.size() <= 60 && d.phone is string && d.phone.size() <= 20 && d.note is string && d.note.size() <= 200
+        && (d.coupon == '' || get(/databases/$(database)/documents/coupons/$(d.coupon)).data.active == true)
+        && (d.gift == '' || get(/databases/$(database)/documents/gifts/$(d.gift)).data.balance >= d.giftUse);
+    }
+    match /orders/{id} {
+      allow get: if true;
+      allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos');
+      allow create: if validOrder(request.resource.data) && (
+          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'gift'] && request.resource.data.paid == false && request.resource.data.staffId == '')
+          || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
+      allow update: if can('orders') || can('pos');
+      allow delete: if false;
+    }
+
+    // Coupons: anyone can check one code; each order may add one use.
+    match /coupons/{code} {
+      allow get: if true;
+      allow list, create, delete: if can('coupons');
+      allow update: if can('coupons')
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['used']) && request.resource.data.used == resource.data.used + 1);
+    }
+
+    // Gift cards: anyone with the code can see it; staff issue and redeem.
+    match /gifts/{code} {
+      allow get: if true;
+      allow list: if can('gifts') || can('dashboard');
+      allow create, delete: if can('gifts');
+      allow update: if can('gifts') || can('orders') || can('pos');
+    }
+
+    // Back office.
+    match /purchases/{id} {
+      allow read: if can('purchases') || can('dashboard');
+      allow write: if can('purchases');
+    }
+    match /customers/{id} {
+      allow read, write: if can('customers');
+    }
+    match /closes/{id} {
+      allow read, write: if can('sales');
+    }
+  }
+}
