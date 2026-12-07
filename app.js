@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796666990';
+import {DICT} from './i18n-dict.js?v=1796667392';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -62,6 +62,7 @@ const SUB = {
   finance: [['finance', 'الخزائن والبنوك', 'banknote']],
   products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']]};
 const ROUTE_PERM = {porders: 'purchases'};
+const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
 const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
 const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير', barista: 'باريستا'};
 const ROLE_PERMS = {owner: PERMS.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
@@ -239,7 +240,7 @@ const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porder
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 
 function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
-addEventListener('hashchange', () => { closeSheet(); render(); scrollTo(0, 0); });
+addEventListener('hashchange', () => { drawer = false; closeSheet(); render(); scrollTo(0, 0); });
 
 function render() {
   const r = route();
@@ -628,11 +629,12 @@ function renderStaff(r) {
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
   const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
-  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${SUB[k].some(x => x[0] === r) ? 'open' : ''}"><a href="#${k}" class="gh"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
+  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="logo-white.png" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="sound" aria-label="الصوت"><i data-lucide="${soundOn ? 'bell-ring' : 'bell-off'}"></i></button><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
-  <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length + 1},minmax(0,1fr))">${tabs.map(k => { const p = PERMS.find(x => x[0] === k); return `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${p[2]}"></i>${p[1].split(' ')[0]}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`; }).join('')}<a href="#more" class="${r === 'more' || !tabs.includes(r) ? 'on' : ''}"><i data-lucide="layout-grid"></i>المزيد</a></nav></div>`;
+  <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length + 1},minmax(0,1fr))">${tabs.map(k => { const p = PERMS.find(x => x[0] === k); return `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${p[2]}"></i>${p[1].split(' ')[0]}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`; }).join('')}<a href="javascript:void 0" data-act="drawer" class="${r === 'more' || !tabs.includes(r) ? 'on' : ''}"><i data-lucide="menu"></i>المزيد</a></nav><div class="dscrim" data-act="drawer"></div></div>`;
+  $('.shell').classList.toggle('drawer', drawer);
   icons(); afterStaff(r);
 }
 function renderDenied() { $('#app').innerHTML = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
@@ -949,7 +951,7 @@ function cropImage(src, done) {
     if (b.dataset.c === '1' && w) { const s = sc(), c = document.createElement('canvas'); c.width = c.height = 420; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 420, 420); g.drawImage(im, -x / s, -y / s, V / s, V / s, 0, 0, 420, 420); done(c.toDataURL('image/jpeg', .76)); }
     L.remove(); };
 }
-const onProducts = f => { if (route() === 'products') return f(); go('products'); setTimeout(f, 120); };
+const onProducts = f => { drawer = false; $('.shell')?.classList.remove('drawer'); if (route() === 'products') return f(); go('products'); setTimeout(f, 120); };
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
@@ -1108,6 +1110,8 @@ document.addEventListener('click', e => {
     'acc-new': () => accForm(), 'acc-edit': () => accForm(d.id), 'acc-stmt': () => accStmt(d.id), 'tx-new': () => txForm(d.k),
     'tx-del': async () => { const t = S.txns.find(x => x.id === d.id); if (!t) return; try { const b = F.writeBatch(db); S.txns.filter(x => t.ref && x.ref === t.ref).forEach(x => b.delete(F.doc(db, 'txns', x.id))); b.delete(F.doc(db, 'txns', t.id)); await b.commit(); toast('تم الحذف'); closeSheet(); } catch (er) { fail(er); } },
     'po-new': () => poForm(), 'po-edit': () => poForm(d.id), 'po-receive': () => poReceive(d.id),
+    grp: () => { const g = t.closest('.grp'), open = !g.classList.contains('open'); g.classList.toggle('open', open); (open ? openGrp : closedGrp).add(d.g); (open ? closedGrp : openGrp).delete(d.g); },
+    drawer: () => { drawer = !drawer; $('.shell')?.classList.toggle('drawer', drawer); },
     'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
