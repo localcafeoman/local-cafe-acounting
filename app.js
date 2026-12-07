@@ -408,11 +408,68 @@ function renderTrack(id) {
 }
 
 /* ---------- gifts (customer) ---------- */
+const giftPickHTML = (pick = {}) => `<div class="gpick" id="gpick">${S.products.filter(p => p.active || pick[p.id]).map(p => `<div class="gp-row ${pick[p.id] ? 'on' : ''}" data-pid="${p.id}"><span class="gp-art">${p.img ? `<img src="${esc(p.img)}" alt="">` : artFor(p)}</span><span class="sp"><b>${esc(p.name)}</b><span class="mute small num">${omr(priceWith(p, defSel(p)))} ر.ع</span></span><span class="qty"><button type="button" class="btn sm icon" data-gq="-1" aria-label="أنقص"><i data-lucide="minus"></i></button><b class="num">${pick[p.id] || 0}</b><button type="button" class="btn sm icon" data-gq="1" aria-label="أضف"><i data-lucide="plus"></i></button></span></div>`).join('') || '<div class="empty">المنيو فارغ</div>'}</div>`;
+const pickItems = pick => Object.entries(pick).filter(([, q]) => q > 0).map(([pid, qty]) => { const p = S.products.find(x => x.id === pid); return p && {pid, name: p.name, qty, price: +priceWith(p, defSel(p)).toFixed(3)}; }).filter(Boolean);
+const pickSum = items => +items.reduce((a, i) => a + i.qty * i.price, 0).toFixed(3);
+function bindPick(el, pick, onChange) {
+  $('#gpick', el).onclick = e => { const b = e.target.closest('[data-gq]'); if (!b) return; const row = b.closest('[data-pid]'); const id = row.dataset.pid;
+    pick[id] = Math.max(0, Math.min(9, (pick[id] || 0) + +b.dataset.gq)); $('.qty b', row).textContent = pick[id]; row.classList.toggle('on', pick[id] > 0); onChange(); };
+}
+const isOwner = () => me?.role === 'owner';
+const giftUsed = g => g.status === 'active' && (g.balance < g.amount || S.orders.some(o => o.gift === g.code && o.status !== 'cancelled'));
+const giftWhat = g => g.items?.length ? g.items.map(i => i.qty + '× ' + i.name).join('، ') : `رصيد ${omr(g.amount)} ر.ع`;
+const giftState = g => g.status === 'refunded' ? ['مسترجعة', 'g'] : g.status === 'pending' ? ['بانتظار الدفع', 'w'] : !giftUsed(g) ? ['فعّالة، لم تُستخدم بعد', 'ok'] : ['تم استلامها', 'g'];
+async function giftOrderOf(gc) { return S.orders.find(o => o.giftFor === gc) || (await F.getDocs(F.query(F.collection(db, 'orders'), F.where('giftFor', '==', gc)))).docs.map(d => ({...d.data(), id: d.id}))[0]; }
+function giftEdit(gc) {
+  const g = S.gifts.find(x => x.code === gc); if (!g) return;
+  const used = giftUsed(g);
+  if (g.status === 'refunded' || used) return toast(g.status === 'refunded' ? 'الهدية مسترجعة' : 'الهدية مستخدمة، ما يمكن تعديلها');
+  const pick = {}; (g.items || []).forEach(i => pick[i.pid] = i.qty);
+  sheet(`${sh('تعديل الهدية ' + esc(gc))}<form id="ge" class="sec" novalidate>
+  <div class="grid2"><label class="f">إلى<input class="in" name="to" value="${esc(g.to)}" required></label><label class="f">واتساب المستلم<input class="in" name="toPhone" dir="ltr" inputmode="tel" value="${esc(g.toPhone || '')}"></label></div>
+  <label class="f">الرسالة<input class="in" name="msg" value="${esc(g.msg || '')}"></label>
+  ${g.items ? `<h3 style="margin-top:6px"><i data-lucide="coffee"></i> الأصناف</h3>${giftPickHTML(pick)}<div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(g.amount)}</span></div>${g.status === 'active' ? '<div class="mute small">لو تغيّرت القيمة، استلم الفرق من الزبون أو رجّعه له.</div>' : ''}</div>` : `<label class="f">القيمة (ر.ع)<input class="in" name="amount" inputmode="decimal" dir="ltr" value="${esc(g.amount)}"></label>`}
+  <button class="btn pri block">حفظ التعديل</button></form>`, el => {
+    if (g.items) bindPick(el, pick, () => { $('#gsum', el).innerHTML = money(pickSum(pickItems(pick))); });
+    $('#ge', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+      if (!d.to.trim()) return toast('اكتب اسم المستلم');
+      const items = g.items ? pickItems(pick) : null; if (g.items && !items.length) return toast('اختر صنف واحد على الأقل');
+      const amount = items ? pickSum(items) : +d.amount; if (!(amount > 0)) return toast('القيمة');
+      const up = {to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), amount, editedBy: me.name, editedAt: Date.now()};
+      if (items) up.items = items; if (g.status !== 'pending') up.balance = amount;
+      try {
+        const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', gc), up);
+        const o = await giftOrderOf(gc);
+        if (o && g.status === 'pending') b.update(F.doc(db, 'orders', o.id), {items: [{...o.items[0], name: `هدية لـ ${up.to}: ${items ? items.map(i => i.qty + '× ' + i.name).join('، ') : ''}`, price: amount}], sub: amount, total: amount});
+        await b.commit(); closeSheet(); toast('تم حفظ التعديل');
+      } catch (er) { fail(er); }
+    };
+  });
+}
+function giftRefund(gc) {
+  if (!isOwner()) return toast('الاسترجاع لصاحب الكافيه فقط');
+  const g = S.gifts.find(x => x.code === gc); if (!g) return toast('الهدية غير موجودة');
+  if (g.status === 'refunded') return toast('الهدية مسترجعة من قبل');
+  if (giftUsed(g)) return toast('الهدية مستخدمة، ما يمكن استرجاعها');
+  const pending = g.status === 'pending';
+  sheet(`${sh(pending ? 'إلغاء الهدية' : 'استرجاع الهدية')}<div class="sec">${giftCardHTML({...g, balance: g.amount})}
+  <div class="tot"><div><span>من</span><b>${esc(g.from)}</b></div><div class="g"><span>${pending ? 'لم يُدفع بعد' : 'رجّع للزبون'}</span>${money(pending ? 0 : g.amount)}</div></div>
+  <div class="mute small">${pending ? 'تنلغي الهدية وطلبها.' : 'الهدية تتوقف فوراً، والمبلغ ينشال من مبيعات يوم البيع.'}</div>
+  <button class="btn acc block" id="doRefund"><i data-lucide="undo-2"></i> ${pending ? 'إلغاء الهدية' : 'تأكيد الاسترجاع'}</button></div>`, el => {
+    $('#doRefund', el).onclick = async () => { $('#doRefund', el).disabled = true;
+      try { const o = await giftOrderOf(gc); const now = Date.now(); const b = F.writeBatch(db);
+        b.update(F.doc(db, 'gifts', gc), {status: 'refunded', balance: 0, refundedAt: now, refundBy: me.name});
+        if (o) b.update(F.doc(db, 'orders', o.id), {status: 'cancelled', refunded: true, refundedAt: now, refundBy: me.name});
+        await b.commit(); closeSheet(); toast(pending ? 'تم إلغاء الهدية' : 'تم استرجاع الهدية'); render();
+      } catch (er) { $('#doRefund', el).disabled = false; fail(er); }
+    };
+  });
+}
 function giftBuy() {
   sheet(`${sh('أهدِ صديقك قهوة')}<form id="gf" class="sec" novalidate>
   <p class="mute" style="margin:0">اختر اللي تبي تهديه من المنيو، وبعد ما تدفع يوصلك رابط ترسله لصديقك على الواتساب، ويستلم هديته من الكافيه.</p>
   <h3 style="margin-top:6px"><i data-lucide="coffee"></i> اختر الهدية</h3>
-  <div class="gpick" id="gpick">${S.products.filter(p => p.active).map(p => `<div class="gp-row" data-pid="${p.id}"><span class="gp-art">${p.img ? `<img src="${esc(p.img)}" alt="">` : artFor(p)}</span><span class="sp"><b>${esc(p.name)}</b><span class="mute small num">${omr(priceWith(p, defSel(p)))} ر.ع</span></span><span class="qty"><button type="button" class="btn sm icon" data-gq="-1" aria-label="أنقص"><i data-lucide="minus"></i></button><b class="num">0</b><button type="button" class="btn sm icon" data-gq="1" aria-label="أضف"><i data-lucide="plus"></i></button></span></div>`).join('') || '<div class="empty">المنيو فارغ</div>'}</div>
+  ${giftPickHTML()}
   <h3 style="margin-top:6px"><i data-lucide="heart"></i> لمين الهدية؟</h3>
   <div class="grid2"><label class="f">اسم صديقك<input class="in" name="to" required></label><label class="f">واتساب صديقك<input class="in" name="toPhone" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <label class="f">رسالتك له<textarea class="in" name="msg" maxlength="160" placeholder="صباحك قهوة ☕"></textarea></label>
@@ -421,11 +478,8 @@ function giftBuy() {
   <div class="grid2"><label class="f">نوع سيارتك ولونها<input class="in" name="type" value="${esc([ck.color, ck.type].filter(Boolean).join(' '))}" placeholder="أبيض لاندكروزر"></label><label class="f">رقم اللوحة<input class="in" name="plate" value="${esc(ck.plate)}"></label></div>
   <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(0)}</span></div><div class="mute small">${S.settings.payOnline ? 'تدفعها أونلاين' : 'تدفعها للموظف عند سيارتك (نقدي أو شبكة)، وبعدها تتفعّل الهدية'}</div></div>
   <button class="btn acc block" style="min-height:54px"><i data-lucide="gift"></i> اطلب بطاقة الهدية</button></form>`, el => {
-    const pick = {}; let amt = 0;
-    const gItems = () => Object.entries(pick).filter(([, q]) => q > 0).map(([pid, qty]) => { const p = S.products.find(x => x.id === pid); return {pid, name: p.name, qty, price: +priceWith(p, defSel(p)).toFixed(3)}; });
-    $('#gpick', el).onclick = e => { const b = e.target.closest('[data-gq]'); if (!b) return; const row = b.closest('[data-pid]'); const id = row.dataset.pid;
-      pick[id] = Math.max(0, Math.min(9, (pick[id] || 0) + +b.dataset.gq)); $('.qty b', row).textContent = pick[id]; row.classList.toggle('on', pick[id] > 0);
-      amt = +gItems().reduce((a, i) => a + i.qty * i.price, 0).toFixed(3); $('#gsum', el).innerHTML = money(amt); };
+    const pick = {}; let amt = 0; const gItems = () => pickItems(pick);
+    bindPick(el, pick, () => { amt = pickSum(gItems()); $('#gsum', el).innerHTML = money(amt); });
     $('#gf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       const items = gItems(); if (!items.length) return toast('اختر الهدية من المنيو');
       if (amt > 50) return toast('الحد الأعلى للهدية 50 ر.ع');
@@ -475,7 +529,7 @@ function renderGift(c) {
   <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>
   <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>`;
   else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «اطلب هديتك» واكتب سيارتك، ونجيبها لك. أو اعرض الرمز للكاشير.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
-  <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'اطلب هديتك' : 'اطلب الحين'}</button>` : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>'}`;
+  <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'اطلب هديتك' : 'اطلب الحين'}</button>` : (g.status === 'refunded' ? '<div class="pill m" style="margin:auto">تم استرجاع هذه الهدية</div>' : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>')}`;
   $('#app').innerHTML = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
   icons(); const el = $('#gq'); if (el && g) qr(el, c);
 }
@@ -590,7 +644,7 @@ function drawChart() {
 }
 function ordersTable(list) {
   if (!list.length) return '<div class="empty">لا توجد طلبات</div>';
-  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${esc(o.name || 'زبون')}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${esc(o.name || 'زبون')}${o.giftFor ? ' <span class="pill m"><i data-lucide="gift"></i> بيع هدية</span>' : o.gift ? ' <span class="pill m"><i data-lucide="gift"></i> مدفوع بهدية</span>' : ''}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${o.refunded ? 'm' : STATUS[o.status][1]}">${o.refunded ? 'مسترجع' : STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td><td class="n">${o.giftFor && isOwner() && o.status !== 'cancelled' && !giftUsed(S.gifts.find(x => x.code === o.giftFor) || {}) ? `<button class="btn sm" data-act="gift-refund" data-code="${esc(o.giftFor)}"><i data-lucide="undo-2"></i> استرجاع</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ---------- orders board ---------- */
@@ -613,9 +667,11 @@ function orderCard(o) {
   const col = (CAR_COLORS.find(c => c[0] === o.car?.color) || [, 'transparent'])[1];
   const next = {new: ['preparing', 'ابدأ التحضير', 'coffee'], preparing: ['ready', 'جاهز، في الطريق', 'car'], ready: ['delivered', 'تم التسليم', 'check']}[o.status];
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
-  return `<article class="card ord ${o.status}"><div class="row"><span class="no num">#${o.no}</span><span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small">${ago(o.at)}</span></div>
+  const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : 'روح للسيارة، استلم المبلغ، وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
+    : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ر.ع)` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ر.ع` : ' شي'}</small></span></div>` : '';
+  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small">${ago(o.at)}</span></div>
   ${o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
-  ${bad ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
+  ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
   <div class="row small mute"><i data-lucide="user"></i>${esc(o.name || 'زبون')} ${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${PAY[o.pay]} · ${money(o.total)}</div>
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
@@ -636,12 +692,13 @@ function vSales() {
   const os = dayOrders(salesDay).slice().sort((a, b) => b.at - a.at);
   const v = os.filter(valid); const by = k => v.filter(o => o.pay === k).reduce((a, o) => a + o.total, 0);
   const total = v.reduce((a, o) => a + o.total, 0), vat = v.reduce((a, o) => a + o.vat, 0), disc = v.reduce((a, o) => a + o.disc, 0);
-  const closed = S.closes.find(c => c.date === salesDay);
+  const closed = S.closes.find(c => c.date === salesDay); const gv = v.filter(o => o.giftFor && o.paid); const gsum = gv.reduce((a, o) => a + o.total, 0);
   return PH('المبيعات', 'فواتير اليوم، الضريبة، والإقفال اليومي', `<div class="row"><input type="date" class="in" id="salesDay" value="${salesDay}" max="${today()}" style="width:auto"><button class="btn" data-act="csv"><i data-lucide="download"></i> تصدير</button>${closed ? `<span class="pill ok"><i data-lucide="lock"></i> مُقفل</span>` : `<button class="btn acc" data-act="close-day"><i data-lucide="lock"></i> إقفال اليوم</button>`}</div>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="wallet"></i> إجمالي اليوم</span><span class="v">${omr(total)}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${v.length} فاتورة</span></div>
   <div class="card kpi"><span class="l"><i data-lucide="credit-card"></i> ثواني</span><span class="v">${omr(by('online'))}<small>ر.ع</small></span></div>
   <div class="card kpi"><span class="l"><i data-lucide="banknote"></i> نقدي / شبكة / عند الاستلام</span><span class="v" style="font-size:20px">${omr(by('cash'))} / ${omr(by('card'))} / ${omr(by('atcar'))}</span></div>
-  <div class="card kpi"><span class="l"><i data-lucide="percent"></i> الضريبة ${esc(S.settings.vat)}%</span><span class="v">${omr(vat)}<small>ر.ع</small></span><span class="small mute">خصومات ${omr(disc)}</span></div></div>
+  <div class="card kpi"><span class="l"><i data-lucide="percent"></i> الضريبة ${esc(S.settings.vat)}%</span><span class="v">${omr(vat)}<small>ر.ع</small></span><span class="small mute">خصومات ${omr(disc)}</span></div>
+  <a class="card kpi" href="#gifts" style="text-decoration:none;color:inherit"><span class="l"><i data-lucide="gift"></i> هدايا مباعة (ضمن الإجمالي)</span><span class="v">${omr(gsum)}<small>ر.ع</small></span><span class="small mute">${gv.length} هدية · التفاصيل في قسم الهدايا</span></a></div>
   <div class="card">${ordersTable(os)}</div>
   ${S.closes.length ? `<div class="card" style="margin-top:14px"><div class="pad"><h3>سجل الإقفال اليومي</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>اليوم</th><th>بواسطة</th><th class="n">الطلبات</th><th class="n">نقدي</th><th class="n">شبكة</th><th class="n">ثواني</th><th class="n">الإجمالي</th></tr></thead><tbody>${S.closes.slice().reverse().map(c => `<tr><td>${esc(c.date)}</td><td>${esc(c.by)}</td><td class="n">${c.count}</td><td class="n">${omr(c.cash)}</td><td class="n">${omr(c.card)}</td><td class="n">${omr(c.online)}</td><td class="n"><b>${omr(c.total)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
 }
@@ -757,11 +814,11 @@ function cpnShareData(k, c) { const url = baseURL() + '#coupon-' + k;
 
 /* ---------- gifts (staff) ---------- */
 function vGifts() {
-  const act = S.gifts.filter(g => g.balance > 0 && g.status !== 'pending'); const liab = act.reduce((a, g) => a + g.balance, 0);
+  const act = S.gifts.filter(g => g.balance > 0 && g.status === 'active'); const liab = act.reduce((a, g) => a + g.balance, 0); const sold = S.gifts.filter(g => g.status === 'active');
   return PH('الهدايا', 'بطاقات هدية رقمية تُرسل برابط على الواتساب', `<button class="btn pri" data-act="gift-staff"><i data-lucide="gift"></i> إصدار هدية</button>`) +
-  `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="gift"></i> هدايا مباعة</span><span class="v">${omr(S.gifts.filter(g => g.status !== 'pending').reduce((a, g) => a + g.amount, 0))}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${S.gifts.length} بطاقة</span></div><div class="card kpi"><span class="l"><i data-lucide="hourglass"></i> رصيد غير مستخدم</span><span class="v">${omr(liab)}<small>ر.ع</small></span><span class="small mute">${act.length} بطاقة فعالة</span></div></div>
+  `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="gift"></i> هدايا مباعة</span><span class="v">${omr(sold.reduce((a, g) => a + g.amount, 0))}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${sold.length} بطاقة · محسوبة في المبيعات</span></div><div class="card kpi"><span class="l"><i data-lucide="hourglass"></i> رصيد غير مستخدم</span><span class="v">${omr(liab)}<small>ر.ع</small></span><span class="small mute">${act.length} بطاقة فعالة</span></div></div>
   <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button></div>
-  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>التاريخ</th><th class="n">القيمة</th><th class="n">المتبقي</th><th></th></tr></thead><tbody>${S.gifts.slice().reverse().map(g => `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td class="n"><span class="pill ${g.status === 'pending' ? 'w' : g.balance > 0 ? 'ok' : 'g'}">${g.status === 'pending' ? 'بانتظار الدفع' : omr(g.balance)}</span></td><td class="n"><button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
+  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
 }
 function giftStaff() {
   sheet(`${sh('إصدار بطاقة هدية')}<form id="gs" class="sec" novalidate><div class="grid2"><label class="f">من<input class="in" name="from" value="Local Cafe"></label><label class="f">إلى<input class="in" name="to" required></label></div>
@@ -864,6 +921,7 @@ document.addEventListener('click', e => {
     'use-gift': async () => { const g = await fetchGift(d.code); if (!g || !(g.balance > 0)) return toast('الهدية غير متاحة');
       cartMeta.gift = g; posMode = false;
       if (g.items?.length) { cart = []; g.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); if (p) addLine(p, defSel(p), i.qty); }); go('menu'); setTimeout(checkout, 300); } else go('menu'); },
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
