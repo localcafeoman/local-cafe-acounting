@@ -49,16 +49,25 @@ let rt = 0; const soon = () => { clearTimeout(rt); rt = setTimeout(() => { const
 let retryT = 0; const retry = () => { clearTimeout(retryT); retryT = setTimeout(() => { if (me) startStaff(); }, 2500); };
 const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); soon(); }, e => { console.warn(key, e.code); retry(); });
 
-/* public data: settings, menu */
-F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; soon(); }, () => {});
-F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); soon(); }, () => {});
-F.onSnapshot(F.collection(db, 'products'), snap => { S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; soon(); }, () => { ready.menu = true; soon(); });
+/* public data: settings, menu. The last copy is kept on the phone so the menu opens instantly next time. */
+const MENU_KEY = 'lc.menu.v1';
+try { const m = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); if (m && m.products?.length) { S.settings = {...DEF_SETTINGS, ...m.settings}; S.cats = m.cats; S.products = m.products; ready.menu = true; } } catch (e) {}
+let mcT = 0; const saveMenu = () => { clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
+F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; saveMenu(); soon(); }, () => {});
+F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
+F.onSnapshot(F.collection(db, 'products'), snap => { S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; saveMenu(); soon(); }, () => { ready.menu = true; soon(); });
 F.getDoc(F.doc(db, 'meta', 'setup')).then(d => { ready.setup = d.exists(); soon(); }).catch(() => { ready.setup = true; soon(); });
 
 /* staff data, opened after login according to permissions */
 let unsubs = []; let firstOrders = true;
+/* Old product photos were saved large; shrink them once so the menu loads fast for customers. */
+let shrunk = false;
+function shrinkPhotos() {
+  if (shrunk || !can('products')) return; shrunk = true;
+  S.products.filter(p => p.img && p.img.length > 45000).forEach(p => { const im = new Image(); im.onload = () => { const k = Math.min(1, 420 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const img = c.toDataURL('image/jpeg', .72); if (img.length < p.img.length) put('products', p.id, {img}); }; im.src = p.img; });
+}
 function startStaff() {
-  stopStaff();
+  stopStaff(); setTimeout(shrinkPhotos, 4000);
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
   if (['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos'].some(can)) unsubs.push(F.onSnapshot(F.query(F.collection(db, 'orders'), F.where('at', '>=', since.getTime())), snap => {
     S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at);
@@ -166,7 +175,8 @@ function sheet(html, onMount) { const L = $('#layer'); L.innerHTML = `<div class
 function closeSheet() { $('#layer').innerHTML = ''; }
 const sh = (title, x = '') => `<div class="sheet-h"><h2>${title}</h2>${x}<button class="btn icon ghost" data-close aria-label="إغلاق"><i data-lucide="x"></i></button></div>`;
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('تم النسخ'); } catch (e) { toast('انسخ الرابط يدوياً'); } }
-function qr(el, text) { if (!el) return; try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 6, margin: 0}).replace(/fill="black"/g, 'fill="#2b3421"'); } catch (e) { el.textContent = ''; } }
+let qrLib = null; const loadQR = () => qrLib || (qrLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }));
+function qr(el, text) { if (!el) return; if (typeof qrcode === 'undefined') { loadQR().then(() => el.isConnected && qr(el, text)).catch(() => {}); return; } try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 6, margin: 0}).replace(/fill="black"/g, 'fill="#2b3421"'); } catch (e) { el.textContent = ''; } }
 const waLink = (phone, text) => `https://wa.me/${phoneIntl(phone)}?text=${encodeURIComponent(text)}`;
 const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o.no).replace(/\{car\}/g, [o.car?.color, o.car?.type].filter(Boolean).join(' '));
 
@@ -780,7 +790,7 @@ function prodForm(id) {
   <div class="grid3"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label><label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label></div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
-    $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const m = 600, k = Math.min(1, m / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); img = c.toDataURL('image/jpeg', .82); $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; }; im.src = r.result; }; r.readAsDataURL(f); };
+    $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const m = 420, k = Math.min(1, m / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); img = c.toDataURL('image/jpeg', .72); $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; }; im.src = r.result; }; r.readAsDataURL(f); };
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
       const rec = {name: d.name.trim(), desc: d.desc.trim(), cat: d.cat, price: +d.price, cost: +d.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
