@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796668407';
+import {DICT} from './i18n-dict.js?v=1796669587';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -142,17 +142,30 @@ const firstPage = () => (me && (me.perms.find(p => p !== 'pos') || 'orders')) ||
 /* The café's real menu with its own photos (files in menu/). Prices are a starting point the owner edits. */
 const MENU_CATS = [['hot', 'قهوة ساخنة', 'Hot coffee'], ['cold', 'مشروبات باردة', 'Cold drinks'], ['sweet', 'حلويات', 'Desserts']];
 const MENU_ITEMS = [
+  ['إسبريسو', 'Espresso', 'hot', 1.0, .25, 'شوت مركّز بكريمة ذهبية', 'A rich shot with golden crema', 'espresso'],
   ['أمريكانو', 'Americano', 'hot', 1.2, .3, 'إسبريسو مع ماء حار', 'Espresso with hot water', 'americano'],
+  ['قهوة مقطرة', 'Drip Coffee', 'hot', 1.3, .3, 'قهوة اليوم بالتقطير', "Today's drip coffee", 'drip-coffee'],
   ['لاتيه', 'Latte', 'hot', 1.6, .45, 'إسبريسو مع حليب مخملي ناعم', 'Espresso with silky milk', 'latte'],
   ['كابتشينو', 'Cappuccino', 'hot', 1.5, .42, 'رغوة كثيفة ورشة كاكاو', 'Thick foam with a dusting of cocoa', 'cappuccino'],
   ['فلات وايت', 'Flat White', 'hot', 1.7, .48, 'دبل شوت بحليب قليل', 'Double shot with a little milk', 'flat-white'],
   ['سبانش لاتيه', 'Spanish Latte', 'hot', 1.9, .55, 'حليب مكثف محلى بلمسة كريمية', 'Sweetened condensed milk, creamy touch', 'spanish-latte'],
   ['موكا', 'Mocha', 'hot', 1.8, .55, 'إسبريسو مع شوكولاتة وحليب', 'Espresso with chocolate and milk', 'mocha'],
+  ['آيس أمريكانو', 'Iced Americano', 'cold', 1.4, .3, 'إسبريسو وماء بارد على الثلج', 'Espresso and cold water over ice', 'iced-americano'],
+  ['آيس أمريكانو برتقال', 'Iced Orange Americano', 'cold', 1.7, .4, 'أمريكانو بارد مع شريحة برتقال', 'Iced americano with an orange slice', 'iced-orange-americano'],
+  ['كولد برو', 'Cold Brew', 'cold', 1.9, .4, 'منقوع 18 ساعة، منعش وناعم', 'Steeped 18 hours, smooth and refreshing', 'cold-brew'],
+  ['آيس لاتيه', 'Iced Latte', 'cold', 1.8, .5, 'لاتيه بارد على الثلج', 'Cold latte over ice', 'iced-latte'],
+  ['آيس سبانش لاتيه', 'Iced Spanish Latte', 'cold', 2.1, .6, 'المفضل عند زبائن لوكال', 'A Local favourite', 'iced-spanish'],
+  ['آيس كراميل لاتيه', 'Iced Caramel Latte', 'cold', 2.1, .6, 'لاتيه بارد مع الكراميل', 'Iced latte with caramel', 'iced-caramel'],
+  ['آيس موكا', 'Iced Mocha', 'cold', 2.1, .6, 'شوكولاتة وإسبريسو وحليب على الثلج', 'Chocolate, espresso and milk over ice', 'iced-mocha'],
   ['آيس لاتيه بستاشيو', 'Iced Pistachio Latte', 'cold', 2.3, .75, 'لاتيه بارد مع صوص الفستق', 'Iced latte with pistachio sauce', 'iced-pistachio'],
+  ['آيس ماتشا لاتيه', 'Iced Matcha Latte', 'cold', 2.2, .7, 'ماتشا ياباني مع حليب', 'Japanese matcha with milk', 'iced-matcha'],
+  ['ماتشا فراولة', 'Strawberry Matcha', 'cold', 2.4, .8, 'ماتشا فوق حليب الفراولة', 'Matcha over strawberry milk', 'strawberry-matcha'],
   ['كركديه بالليمون', 'Iced Hibiscus Lemon', 'cold', 1.5, .35, 'كركديه بارد مع شريحة ليمون', 'Iced hibiscus with a slice of lemon', 'iced-hibiscus'],
   ['آيس بيري', 'Iced Berry', 'cold', 1.6, .4, 'توت أحمر منعش على الثلج', 'Refreshing red berries over ice', 'iced-berry'],
   ['آيس تي خوخ', 'Peach Iced Tea', 'cold', 1.6, .4, 'شاي بارد مع قطع الخوخ', 'Iced tea with peach slices', 'peach-tea'],
   ['موهيتو توت', 'Blueberry Mojito', 'cold', 1.8, .5, 'توت أزرق ونعناع وليمون', 'Blueberry, mint and lime', 'blueberry-mojito'],
+  ['عصير مانجو', 'Mango Juice', 'cold', 1.6, .5, 'مانجو طازج على الثلج', 'Fresh mango over ice', 'mango-juice'],
+  ['سموذي توت', 'Berry Smoothie', 'cold', 1.9, .6, 'توت مشكّل مخفوق', 'Blended mixed berries', 'berry-smoothie'],
   ['تشيز كيك مانجو', 'Mango Cheesecake', 'sweet', 2.0, .8, 'قطعة تشيز كيك بالمانجو', 'Mango cheesecake slice', 'mango-cheesecake'],
   ['تشيز كيك شوكولاتة', 'Chocolate Cheesecake', 'sweet', 2.0, .8, 'تشيز كيك مع صوص الشوكولاتة', 'Cheesecake with chocolate sauce', 'choc-cheesecake'],
   ['كيكة الجزر', 'Carrot Cake', 'sweet', 1.8, .7, 'كيكة الجزر بكريمة الجبن', 'Carrot cake with cream cheese', 'carrot-cake'],
