@@ -13,8 +13,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796665275">
-<link rel="modulepreload" href="i18n-dict.js?v=1796665275">
+<link rel="modulepreload" href="app.js?v=1796666129">
+<link rel="modulepreload" href="i18n-dict.js?v=1796666129">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -170,6 +170,11 @@ textarea.in{min-height:80px;resize:vertical}
 .giftcard .gitems{display:flex;flex-wrap:wrap;gap:6px}.giftcard .gitems span{background:rgb(255 255 255/.14);border-radius:999px;padding:5px 12px;font-size:16px}
 [dir=ltr] .lucide-chevron-left,[dir=ltr] .lucide-chevron-right,[dir=ltr] .lucide-arrow-left,[dir=ltr] .lucide-arrow-right{transform:scaleX(-1)}
 .langbtn{font-weight:700;min-width:44px}.langfloat{position:absolute;top:calc(env(safe-area-inset-top) + 14px);inset-inline-end:14px}
+.cropper{position:fixed;inset:0;z-index:200;background:rgb(20 24 14/.72);display:grid;place-items:center;padding:16px}
+.crop-card{background:var(--paper);border-radius:22px;padding:18px;display:grid;gap:12px;width:min(340px,100%)}
+.crop-vp{position:relative;width:100%;aspect-ratio:1;overflow:hidden;border-radius:20px;background:#111;touch-action:none;cursor:grab}
+.crop-vp img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;pointer-events:none}
+.crop-grid{position:absolute;inset:0;pointer-events:none;border-radius:20px;box-shadow:inset 0 0 0 2px rgb(255 255 255/.8);background:linear-gradient(90deg,transparent 33.2%,rgb(255 255 255/.35) 33.3%,transparent 33.5%,transparent 66.5%,rgb(255 255 255/.35) 66.6%,transparent 66.8%),linear-gradient(transparent 33.2%,rgb(255 255 255/.35) 33.3%,transparent 33.5%,transparent 66.5%,rgb(255 255 255/.35) 66.6%,transparent 66.8%)}
 .giftban{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--maroon-l);color:var(--maroon-t)}
 .giftban>svg{width:22px;height:22px;flex:none}.giftban .sp{display:grid;gap:2px}.giftban small{opacity:.85}
 .ord.isgift{border-inline-start-color:var(--maroon)!important;background:linear-gradient(180deg,color-mix(in srgb,var(--maroon) 6%,var(--paper)),var(--paper) 40%)}
@@ -312,7 +317,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-white.png" alt="Local" style="width:180px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796665275"></script>
-<script type="module" src="app.js?v=1796665275"></script>
+<script src="icons.js?v=1796666129"></script>
+<script type="module" src="app.js?v=1796666129"></script>
 </body>
 </html>

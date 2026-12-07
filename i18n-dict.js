@@ -1,6 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
-'كل': 'every', 'بن': 'Coffee beans', 'من': 'from', 'خصم': 'off', 'إلى': 'To', 'طلب': 'order', 'قسم': 'Category', 'ر.ع': 'OMR', 'حفظ': 'Save', 'وسط': 'Medium', 'صنف': 'item', 'قبل': 'ago', 'رقم': 'No.',
+'كل': 'every', 'قص': 'Crop', 'تم': 'Done', 'قص الصورة': 'Crop photo', 'التكبير': 'Zoom', 'اسحب الصورة عشان تحرّكها': 'Drag the photo to move it', 'بن': 'Coffee beans', 'من': 'from', 'خصم': 'off', 'إلى': 'To', 'طلب': 'order', 'قسم': 'Category', 'ر.ع': 'OMR', 'حفظ': 'Save', 'وسط': 'Medium', 'صنف': 'item', 'قبل': 'ago', 'رقم': 'No.',
 'نقص': 'Less', 'بني': 'Brown', 'أضف': 'Add', 'لوز': 'Almond', 'بيج': 'Beige', 'فضي': 'Silver', 'سكر': 'Sugar', 'هلا': 'Hi', 'إلا': 'only', 'حتى': 'until', 'أسود': 'Black', 'شبكة': 'Card',
 'ملغي': 'Cancelled', 'نقدي': 'Cash', 'جاهز': 'Ready', 'اطلب': 'Order', 'سلتك': 'Your cart', 'رصيد': 'Balance', 'أنقص': 'Decrease', 'أخرى': 'Other', 'أبيض': 'White', 'مدير': 'Manager', 'خروج': 'Log out',
 'متاح': 'Available', 'كبير': 'Large', 'هدية': 'Gift', 'دخول': 'Log in', 'عادي': 'Regular', 'قليل': 'Light', 'رجوع': 'Back', 'أزرق': 'Blue', 'مخفي': 'Hidden', 'زبون': 'Customer', 'صغير': 'Small', 'بدون': 'None',

@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796665275';
+import {DICT} from './i18n-dict.js?v=1796666129';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -812,15 +812,44 @@ function vProducts() {
   return PH('المنيو والأسعار', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
   S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th><th class="n">التكلفة</th><th class="n">الهامش</th><th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td><td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td><td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
+/* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
+function cropImage(src, done) {
+  const L = document.createElement('div'); L.className = 'cropper';
+  L.innerHTML = `<div class="crop-card"><b>قص الصورة</b><div class="crop-vp"><img draggable="false" alt=""><span class="crop-grid"></span></div>
+  <label class="f">التكبير<input type="range" min="1" max="4" step="0.01" value="1"></label><span class="mute small" style="text-align:center">اسحب الصورة عشان تحرّكها</span>
+  <div class="row"><button type="button" class="btn sp" data-c="0">إلغاء</button><button type="button" class="btn pri sp" data-c="1"><i data-lucide="check"></i> تم</button></div></div>`;
+  document.body.appendChild(L); icons();
+  const vp = $('.crop-vp', L), im = $('img', L), rg = $('input', L);
+  let V = 0, base = 1, z = 1, x = 0, y = 0, w = 0, h = 0;
+  const sc = () => base * z;
+  const clamp = () => { const s = sc(); x = Math.min(0, Math.max(V - w * s, x)); y = Math.min(0, Math.max(V - h * s, y)); };
+  const draw = () => { clamp(); im.style.transform = `translate(${x}px,${y}px) scale(${sc()})`; };
+  const zoomTo = nz => { nz = Math.max(1, Math.min(4, nz)); const s0 = sc(), cx = (V / 2 - x) / s0, cy = (V / 2 - y) / s0; z = nz; x = V / 2 - cx * sc(); y = V / 2 - cy * sc(); rg.value = z; draw(); };
+  im.onload = () => { V = vp.clientWidth; w = im.naturalWidth; h = im.naturalHeight; im.style.width = w + 'px'; im.style.height = h + 'px'; base = V / Math.min(w, h); x = (V - w * base) / 2; y = (V - h * base) / 2; draw(); };
+  im.src = src;
+  rg.oninput = () => zoomTo(+rg.value);
+  const pts = new Map(); let last = null, pinch = 0;
+  vp.onpointerdown = e => { try { vp.setPointerCapture(e.pointerId); } catch (er) {} pts.set(e.pointerId, [e.clientX, e.clientY]); last = [e.clientX, e.clientY]; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]) / z; } };
+  vp.onpointermove = e => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; zoomTo(Math.hypot(a[0] - b[0], a[1] - b[1]) / pinch); return; }
+    x += e.clientX - last[0]; y += e.clientY - last[1]; last = [e.clientX, e.clientY]; draw(); };
+  vp.onpointerup = vp.onpointercancel = e => { pts.delete(e.pointerId); const r = [...pts.values()][0]; if (r) last = r; };
+  vp.onwheel = e => { e.preventDefault(); zoomTo(z * (e.deltaY < 0 ? 1.08 : 1 / 1.08)); };
+  L.onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return;
+    if (b.dataset.c === '1' && w) { const s = sc(), c = document.createElement('canvas'); c.width = c.height = 420; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 420, 420); g.drawImage(im, -x / s, -y / s, V / s, V / s, 0, 0, 420, 420); done(c.toDataURL('image/jpeg', .76)); }
+    L.remove(); };
+}
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
   <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
-  <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}</div>
+  <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}<button type="button" class="btn sm" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button></div>
   <div class="grid3"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label><label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label></div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
-    $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const m = 420, k = Math.min(1, m / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); img = c.toDataURL('image/jpeg', .72); $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; }; im.src = r.result; }; r.readAsDataURL(f); };
+    const setImg = v => { img = v; $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; const rc = $('#phCrop', el); if (rc) rc.hidden = false; };
+    $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cropImage(r.result, setImg); r.readAsDataURL(f); ev.target.value = ''; };
+    $('#phCrop', el).onclick = () => img && cropImage(img, setImg);
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
       const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: +d.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
