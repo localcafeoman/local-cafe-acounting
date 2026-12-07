@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js';
+import {DICT} from './i18n-dict.js?v=1796665275';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -22,18 +22,19 @@ function trBuild() {
   trExtra = {}; (S?.products || []).forEach(p => { if (p.nameEn) trExtra[p.name] = p.nameEn; if (p.descEn && p.desc) trExtra[p.desc] = p.descEn; }); (S?.cats || []).forEach(c => { if (c.nameEn) trExtra[c.name] = c.nameEn; });
   const all = {...DICT, ...trExtra}; trKeys = all;
   const ks = Object.keys(all).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  trRe = new RegExp(`(?<![\\u0600-\\u06FF])(${ks.join('|')})(?![\\u0600-\\u06FF])`, 'g');
+  trRe = new RegExp(`(^|[^\\u0600-\\u06FF])(${ks.join('|')})(?![\\u0600-\\u06FF])`, 'g');
 }
-const tr = str => { if (LANG !== 'en' || !str || !AR.test(str)) return str; if (!trRe) trBuild(); const t = str.trim(); if (trKeys[t]) return str.replace(t, trKeys[t]); return str.replace(trRe, m => trKeys[m]).replace(/،/g, ',').replace(/؟/g, '?'); };
+const tr = str => { if (LANG !== 'en' || !str || !AR.test(str)) return str; if (!trRe) trBuild(); const t = str.trim(); if (trKeys[t]) return str.replace(t, trKeys[t]); return str.replace(trRe, (m, pre, k) => pre + trKeys[k]).replace(/،/g, ',').replace(/؟/g, '?'); };
+const setTx = n => { const v = n.nodeValue; if (!v || !AR.test(v)) return; const t = tr(v); if (t !== v) n.nodeValue = t; };
 function trNode(root) {
   if (LANG !== 'en' || !root) return;
-  if (root.nodeType === 3) { if (AR.test(root.nodeValue)) root.nodeValue = tr(root.nodeValue); return; }
+  if (root.nodeType === 3) { setTx(root); return; }
   if (root.nodeType !== 1 || root.closest?.('[data-notr]')) return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let n = root;
-  do { if (n.nodeType === 3) { if (AR.test(n.nodeValue) && !n.parentElement?.closest('textarea,[data-notr]')) n.nodeValue = tr(n.nodeValue); }
-    else for (const a of ['placeholder', 'aria-label', 'title']) { const v = n.getAttribute?.(a); if (v && AR.test(v)) n.setAttribute(a, tr(v)); } } while ((n = w.nextNode()));
+  do { if (n.nodeType === 3) { if (!n.parentElement?.closest('textarea,[data-notr]')) setTx(n); }
+    else for (const a of ['placeholder', 'aria-label', 'title']) { const v = n.getAttribute?.(a); if (v && AR.test(v)) { const t = tr(v); if (t !== v) n.setAttribute(a, t); } } } while ((n = w.nextNode()));
 }
-const trObs = new MutationObserver(ms => { if (LANG !== 'en') return; for (const m of ms) { if (m.type === 'characterData') { if (AR.test(m.target.nodeValue)) m.target.nodeValue = tr(m.target.nodeValue); } else m.addedNodes.forEach(trNode); } });
+const trObs = new MutationObserver(ms => { if (LANG !== 'en') return; for (const m of ms) { if (m.type === 'characterData') setTx(m.target); else m.addedNodes.forEach(trNode); } });
 function applyLang() {
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   trObs.disconnect(); if (LANG === 'en') { trBuild(); trObs.observe(document.body, {childList: true, subtree: true, characterData: true}); trNode(document.body); }
@@ -211,7 +212,7 @@ const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o
 /* ---------- install (PWA) ---------- */
 let deferredPrompt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; });
-try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !location.hostname.endsWith('claude.ai') && !location.hostname.endsWith('claudeusercontent.com')) navigator.serviceWorker.register('sw.js', {updateViaCache: 'none'}).catch(() => {}); } catch (e) {}
 function install() {
   if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => deferredPrompt = null); return; }
   sheet(`${sh('ثبّت التطبيق على جوالك')}
