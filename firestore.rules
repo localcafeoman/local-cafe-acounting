@@ -8,7 +8,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function staffDoc() { return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data; }
     function isStaff() { return signedIn() && exists(/databases/$(database)/documents/staff/$(request.auth.uid)) && staffDoc().active == true; }
-    function can(p) { return isStaff() && staffDoc().perms.hasAny([p]); }
+    function can(p) { return isStaff() && (staffDoc().role == 'owner' || staffDoc().perms.hasAny([p])); }
     function setupDone() { return exists(/databases/$(database)/documents/meta/setup); }
 
     // Café settings and menu: everyone reads, only permitted staff edit.
@@ -100,6 +100,19 @@ service cloud.firestore {
     }
 
     // Back office.
+    // Finance: cash boxes and bank accounts, and their movements (daily close and purchase invoices post here too).
+    match /accounts/{id} {
+      allow read: if can('finance') || can('sales') || can('purchases');
+      allow write: if can('finance');
+    }
+    match /txns/{id} {
+      allow read: if can('finance') || can('sales') || can('purchases');
+      allow create, update: if can('finance') || can('sales') || can('purchases');
+      allow delete: if can('finance') || can('purchases');
+    }
+    match /porders/{id} {
+      allow read, write: if can('purchases');
+    }
     match /purchases/{id} {
       allow read: if can('purchases') || can('dashboard');
       allow write: if can('purchases');

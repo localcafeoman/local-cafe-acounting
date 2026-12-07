@@ -13,8 +13,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796666129">
-<link rel="modulepreload" href="i18n-dict.js?v=1796666129">
+<link rel="modulepreload" href="app.js?v=1796666990">
+<link rel="modulepreload" href="i18n-dict.js?v=1796666990">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -225,6 +225,11 @@ textarea.in{min-height:80px;resize:vertical}
 .nav a{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;border-radius:13px;color:inherit;text-decoration:none;font-weight:500;position:relative}
 .nav a:hover{background:rgb(255 255 255/.06)}
 .nav a.on{background:#fff;color:var(--green-d);font-weight:700}
+.nav .grp>.sub{display:none;min-height:38px;padding-inline-start:30px;font-size:14px;opacity:.9}
+.nav .grp.open>.sub,.nav .grp:hover>.sub{display:flex}.nav .grp.open>.gh{color:#fff;font-weight:700}
+.nav .grp .chev{margin-inline-start:auto;width:16px;height:16px;opacity:.6;transition:transform .2s}.nav .grp.open .chev{transform:rotate(180deg)}
+.nav .sub svg{width:17px;height:17px}
+.po-line{margin-bottom:8px}.acc-card .avatar svg{width:18px;height:18px}
 .nav .badge{margin-inline-start:auto;background:var(--maroon);color:#fff;border-radius:99px;font-size:12px;min-width:22px;height:22px;display:grid;place-items:center;padding:0 6px}
 .side .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgb(255 255 255/.06)}
 .side .me .btn{background:transparent;border-color:rgb(255 255 255/.2);color:#fff}
@@ -317,7 +322,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-white.png" alt="Local" style="width:180px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796666129"></script>
-<script type="module" src="app.js?v=1796666129"></script>
+<script src="icons.js?v=1796666990"></script>
+<script type="module" src="app.js?v=1796666990"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796666129';
+import {DICT} from './i18n-dict.js?v=1796666990';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,11 +52,19 @@ const baseURL = () => location.origin + location.pathname.replace(/index\.html$/
 /* ---------- permissions ---------- */
 const PERMS = [
   ['dashboard', 'الداشبورد', 'layout-dashboard'], ['orders', 'الطلبات', 'receipt'], ['pos', 'طلب من الكاشير', 'store'],
-  ['sales', 'المبيعات والإقفال', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['customers', 'العملاء', 'users'],
-  ['products', 'المنيو والأسعار', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
+  ['sales', 'المبيعات', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['finance', 'المالية', 'landmark'], ['customers', 'العملاء', 'users'],
+  ['products', 'الأصناف والأقسام', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
   ['staff', 'الموظفين والصلاحيات', 'user-cog'], ['settings', 'الإعدادات', 'settings']];
+/* Sidebar groups: a section with its sub pages (route or action). */
+const SUB = {
+  sales: [['sales', 'فواتير المبيعات', 'file-text']],
+  purchases: [['purchases', 'فواتير المشتريات', 'file-text'], ['porders', 'أوامر الشراء', 'clipboard-list']],
+  finance: [['finance', 'الخزائن والبنوك', 'banknote']],
+  products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']]};
+const ROUTE_PERM = {porders: 'purchases'};
+const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
 const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير', barista: 'باريستا'};
-const ROLE_PERMS = {owner: PERMS.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
+const ROLE_PERMS = {owner: PERMS.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
 const STATUS = {new: ['جديد', 'm'], preparing: ['قيد التحضير', 'w'], ready: ['جاهز', 'ok'], delivered: ['تم التسليم', 'g'], cancelled: ['ملغي', 'g']};
 const PAY = {online: 'ثواني (أونلاين)', atcar: 'عند الاستلام', cash: 'نقدي', card: 'شبكة', gift: 'هدية'};
 const CAR_COLORS = [['أبيض', '#f7f7f5'], ['أسود', '#151515'], ['فضي', '#c0c3c7'], ['رمادي', '#6d7175'], ['أحمر', '#b3262a'], ['أزرق', '#24508f'], ['بني', '#6b4a2f'], ['بيج', '#d8c7a6'], ['أخضر', '#3e5a35']];
@@ -68,7 +76,7 @@ let db;
 try { db = F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
 if (firebaseConfig.emulator) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة توصلك لين سيارتك', vat: 5, msgNew: 'هلا {name} 👋 استلمنا طلبك رقم {no} من لوكال كافيه وجاري تحضيره ☕', msgReady: 'طلبك رقم {no} جاهز وفي الطريق لسيارتك ({car}) 🚗', loyalty: 6, payOnline: false, best: []};
-let S = {settings: {...DEF_SETTINGS}, cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}};
+let S = {settings: {...DEF_SETTINGS}, accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}};
 let ready = {menu: false, auth: false, setup: null};
 const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' ? 'لا توجد صلاحية لهذا الإجراء' : 'تعذّر الحفظ، تحقق من الاتصال'); };
 const put = (col, id, data) => F.setDoc(F.doc(db, col, id), data, {merge: true}).catch(fail);
@@ -108,8 +116,10 @@ function startStaff() {
   if (can('gifts') || can('dashboard')) unsubs.push(listen('gifts', F.collection(db, 'gifts'), d => ({...d.data(), code: d.id})));
   if (can('staff')) unsubs.push(listen('employees', F.collection(db, 'staff')));
   if (can('sales')) unsubs.push(listen('closes', F.collection(db, 'closes')));
+  if (['finance', 'sales', 'purchases'].some(can)) { unsubs.push(listen('accounts', F.collection(db, 'accounts'))); unsubs.push(listen('txns', F.collection(db, 'txns'))); }
+  if (can('purchases')) unsubs.push(listen('porders', F.collection(db, 'porders')));
 }
-function stopStaff() { unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
+function stopStaff() { unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
 
 /* ---------- auth ---------- */
 let me = null; let meUnsub = null;
@@ -153,7 +163,7 @@ function mkOrder({items, cust, car, pay, source, at = Date.now(), no, coupon = n
     name: name ?? cust?.name ?? '', phone: phone ?? cust?.phone ?? '', car: car || {}, note};
 }
 
-const can = p => !!(me && (me.perms || []).includes(p));
+const can = p => !!(me && (me.role === 'owner' || (me.perms || []).includes(p)));
 let cart = []; let cartMeta = {coupon: null, gift: null}; let posMode = false;
 let period = 7; let catSel = 'all'; let ordFilter = 'active'; let q = '';
 
@@ -225,7 +235,7 @@ function install() {
 }
 
 /* ---------- routing ---------- */
-const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'customers', 'products', 'coupons', 'gifts', 'staff', 'settings', 'more'];
+const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'customers', 'products', 'coupons', 'gifts', 'staff', 'settings', 'more'];
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 
 function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
@@ -612,13 +622,13 @@ function logout() { F.signOut(auth).finally(() => { location.hash = ''; render()
 
 const activeCount = () => S.orders.filter(o => ['new', 'preparing', 'ready'].includes(o.status)).length;
 function renderStaff(r) {
-  if (r !== 'more' && r !== 'pos' && !can(r)) { const f = me.perms.find(p => p !== 'pos'); return f && f !== r ? go(f) : renderDenied(); }
+  if (r !== 'more' && r !== 'pos' && !can(ROUTE_PERM[r] || r)) { const f = me.perms.find(p => p !== 'pos'); return f && f !== r ? go(f) : renderDenied(); }
   if (r === 'pos') { if (!can('pos')) return renderDenied(); posMode = true; return renderMenu(); }
   const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos');
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
-  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
-  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
+  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
+  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${SUB[k].some(x => x[0] === r) ? 'open' : ''}"><a href="#${k}" class="gh"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="logo-white.png" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="sound" aria-label="الصوت"><i data-lucide="${soundOn ? 'bell-ring' : 'bell-off'}"></i></button><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
@@ -627,7 +637,7 @@ function renderStaff(r) {
 }
 function renderDenied() { $('#app').innerHTML = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
-function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0])).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
+function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!') : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (days - 1)); return t >= s.getTime(); };
@@ -734,7 +744,7 @@ function vSales() {
   const total = v.reduce((a, o) => a + amt(o), 0), vat = v.reduce((a, o) => a + o.vat, 0), disc = v.reduce((a, o) => a + o.disc, 0);
   const closed = S.closes.find(c => c.date === salesDay); const gr = v.filter(o => o.giftUse > 0); const gsum = gr.reduce((a, o) => a + o.giftUse, 0);
   const gb = os.filter(o => o.giftFor && o.paid && o.status !== 'cancelled'); const gbsum = gb.reduce((a, o) => a + o.total, 0);
-  return PH('المبيعات', 'فواتير اليوم، الضريبة، والإقفال اليومي', `<div class="row"><input type="date" class="in" id="salesDay" value="${salesDay}" max="${today()}" style="width:auto"><button class="btn" data-act="csv"><i data-lucide="download"></i> تصدير</button>${closed ? `<span class="pill ok"><i data-lucide="lock"></i> مُقفل</span>` : `<button class="btn acc" data-act="close-day"><i data-lucide="lock"></i> إقفال اليوم</button>`}</div>`) +
+  return PH('فواتير المبيعات', 'فواتير اليوم، الضريبة، والإقفال اليومي', `<div class="row"><input type="date" class="in" id="salesDay" value="${salesDay}" max="${today()}" style="width:auto"><button class="btn" data-act="csv"><i data-lucide="download"></i> تصدير</button>${closed ? `<span class="pill ok"><i data-lucide="lock"></i> مُقفل</span>` : `<button class="btn acc" data-act="close-day"><i data-lucide="lock"></i> إقفال اليوم</button>`}</div>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="wallet"></i> إجمالي اليوم</span><span class="v">${omr(total)}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${v.length} فاتورة</span></div>
   <div class="card kpi"><span class="l"><i data-lucide="credit-card"></i> ثواني</span><span class="v">${omr(by('online'))}<small>ر.ع</small></span></div>
   <div class="card kpi"><span class="l"><i data-lucide="banknote"></i> نقدي / شبكة / عند الاستلام</span><span class="v" style="font-size:20px">${omr(by('cash'))} / ${omr(by('card'))} / ${omr(by('atcar'))}</span></div>
@@ -748,8 +758,12 @@ function closeDay() {
   const gb = all.filter(o => o.giftFor && o.paid && o.status !== 'cancelled').reduce((a, o) => a + o.total, 0);
   const c = {date: salesDay, by: me.name, at: Date.now(), count: v.length, cash: by('cash'), card: by('card'), online: by('online'), atcar: by('atcar'), gift: v.reduce((a, o) => a + (o.giftUse || 0), 0), giftCards: gb, total: v.reduce((a, o) => a + amt(o), 0)};
   sheet(`${sh('إقفال يوم ' + esc(salesDay))}<div class="sec"><div class="tot"><div><span>عدد الطلبات</span><b>${c.count}</b></div><div><span>نقدي (يجب أن يكون في الدرج)</span>${money(c.cash)}</div><div><span>شبكة</span>${money(c.card)}</div><div><span>ثواني</span>${money(c.online)}</div><div><span>عند الاستلام</span>${money(c.atcar)}</div><div><span>مدفوع بالهدايا</span>${money(c.gift)}</div><div class="g"><span>الإجمالي</span>${money(c.total)}</div>${c.giftCards ? `<div><span>+ مبالغ بطاقات هدايا مستلمة (في قسم الهدايا)</span>${money(c.giftCards)}</div>` : ''}</div>
-  <label class="f">النقد الفعلي في الدرج<input class="in" id="cashCount" inputmode="decimal" value="${omr(c.cash)}" dir="ltr"></label><button class="btn acc block" id="doClose"><i data-lucide="lock"></i> تأكيد الإقفال</button></div>`, el => {
-    $('#doClose', el).onclick = () => { c.counted = +$('#cashCount', el).value || 0; c.diff = c.counted - c.cash; put('closes', c.date, c); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
+  <label class="f">النقد الفعلي في الدرج<input class="in" id="cashCount" inputmode="decimal" value="${omr(c.cash)}" dir="ltr"></label>
+  ${S.accounts.length ? `<div class="grid2"><label class="f">النقد يروح إلى<select class="in" id="cashAcc">${accOpts('cash')}</select></label><label class="f">الشبكة وثواني تروح إلى<select class="in" id="bankAcc">${accOpts('bank')}</select></label></div>` : ''}<button class="btn acc block" id="doClose"><i data-lucide="lock"></i> تأكيد الإقفال</button></div>`, el => {
+    $('#doClose', el).onclick = () => { c.counted = +$('#cashCount', el).value || 0; c.diff = c.counted - c.cash; put('closes', c.date, c);
+      const ca = $('#cashAcc', el)?.value, ba = $('#bankAcc', el)?.value, at = Date.now();
+      if (ca && c.counted + c.giftCards) put('txns', 'close-' + c.date + '-cash', {at, acc: ca, amount: +(c.counted + c.giftCards).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (نقدي${c.giftCards ? ' + بطاقات هدايا' : ''})`, by: me.name});
+      if (ba && c.card + c.online) put('txns', 'close-' + c.date + '-bank', {at, acc: ba, amount: +(c.card + c.online).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (شبكة وثواني)`, by: me.name}); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
   });
 }
 function exportCSV() {
@@ -765,12 +779,12 @@ function vPurchases() {
   const list = S.purchases.slice().sort((a, b) => b.at - a.at);
   const month = list.filter(p => dayKey(p.at).startsWith(mk)); const mt = month.reduce((a, p) => a + +p.amount, 0);
   const byCat = {}; month.forEach(p => byCat[p.cat] = (byCat[p.cat] || 0) + +p.amount);
-  return PH('المشتريات', 'فواتير الموردين والمصاريف', `<button class="btn pri" data-act="pur-new"><i data-lucide="plus"></i> فاتورة شراء</button>`) +
+  return PH('فواتير المشتريات', 'فواتير الموردين والمصاريف', `<button class="btn pri" data-act="pur-new"><i data-lucide="plus"></i> فاتورة شراء</button>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="package"></i> مشتريات هذا الشهر</span><span class="v">${omr(mt)}<small>ر.ع</small></span><span class="small" style="color:#dfe5cf">${month.length} فاتورة</span></div>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="card kpi"><span class="l"><i data-lucide="tag"></i> ${esc(k)}</span><span class="v">${omr(v)}<small>ر.ع</small></span></div>`).join('')}</div>
-  <div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>التاريخ</th><th>المورد</th><th>البند</th><th>التصنيف</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(p => `<tr><td>${fmtDate(p.at)}</td><td><b>${esc(p.supplier)}</b></td><td>${esc(p.desc)}</td><td><span class="pill g">${esc(p.cat)}</span></td><td class="n">${money(p.amount)}</td><td class="n"><button class="btn sm icon ghost" data-pur="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد مشتريات</div>'}</div>`;
+  <div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>التاريخ</th><th>المورد</th><th>البند</th><th>التصنيف</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(p => `<tr><td>${fmtDate(p.at)}</td><td><b>${esc(p.supplier)}</b></td><td>${esc(p.desc)}</td><td><span class="pill g">${esc(p.cat)}</span></td><td class="n">${money(p.amount)}<div class="small mute">${p.acc ? esc(accName(p.acc)) : 'آجل'}</div></td><td class="n"><button class="btn sm icon ghost" data-pur="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد مشتريات</div>'}</div>`;
 }
-function purForm(id) {
-  const p = S.purchases.find(x => x.id === id) || {at: Date.now(), supplier: '', cat: 'بن', desc: '', amount: '', vat: true};
+function purForm(id, preset = {}) {
+  const p = S.purchases.find(x => x.id === id) || {at: Date.now(), supplier: '', cat: 'بن', desc: '', amount: '', vat: true, ...preset};
   const sups = [...new Set(S.purchases.map(x => x.supplier))];
   sheet(`${sh(id ? 'تعديل فاتورة شراء' : 'فاتورة شراء جديدة')}<form id="pf" class="sec" novalidate><datalist id="sups">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
   <div class="grid2"><label class="f">المورد<input class="in" name="supplier" list="sups" value="${esc(p.supplier)}" required></label><label class="f">التاريخ<input class="in" type="date" name="date" value="${dayKey(p.at)}"></label></div>
@@ -778,12 +792,108 @@ function purForm(id) {
   <div class="grid2"><label class="f">التصنيف<select class="in" name="cat">${['بن', 'حليب', 'حلويات', 'تغليف', 'إيجار', 'رواتب', 'كهرباء وماء', 'أخرى'].map(c => `<option ${c === p.cat ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
   <label class="f">المبلغ (ر.ع)<input class="in" name="amount" inputmode="decimal" dir="ltr" value="${esc(p.amount)}" required></label></div>
   <label class="chk"><input type="checkbox" name="vat" ${p.vat ? 'checked' : ''}> الفاتورة تشمل ضريبة ${esc(S.settings.vat)}%</label>
+  <label class="f">الدفع من<select class="in" name="acc"><option value="">لم يُدفع بعد (آجل)</option>${S.accounts.filter(a => a.active !== false).map(a => `<option value="${a.id}" ${a.id === p.acc ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
   <div class="row"><button class="btn pri sp"><i data-lucide="check"></i> حفظ</button>${id ? '<button type="button" class="btn" data-del-pur="' + id + '"><i data-lucide="trash-2"></i></button>' : ''}</div></form>`, el => {
     $('#pf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const amt = parseFloat(d.amount); if (!d.supplier.trim() || !(amt > 0)) return toast('اكتب المورد والمبلغ');
-      const rec = {at: new Date(d.date + 'T12:00').getTime(), supplier: d.supplier.trim(), desc: d.desc.trim(), cat: d.cat, amount: amt, vat: !!d.vat};
-      put('purchases', p.id || uid(), rec); closeSheet(); };
-    const del = $('[data-del-pur]', el); if (del) del.onclick = () => { remove('purchases', id); closeSheet(); toast('تم الحذف'); };
+      const rec = {at: new Date(d.date + 'T12:00').getTime(), supplier: d.supplier.trim(), desc: d.desc.trim(), cat: d.cat, amount: amt, vat: !!d.vat, acc: d.acc || '', poId: p.poId || ''};
+      const pid = p.id || uid(); put('purchases', pid, rec);
+      if (rec.acc) put('txns', 'pur-' + pid, {at: rec.at, acc: rec.acc, amount: -amt, kind: 'purchase', note: `فاتورة شراء: ${rec.supplier}${rec.desc ? ' · ' + rec.desc : ''}`, by: me.name}); else if (p.acc) remove('txns', 'pur-' + pid);
+      if (p.poId) put('porders', p.poId, {status: 'received', purId: pid});
+      closeSheet(); };
+    const del = $('[data-del-pur]', el); if (del) del.onclick = () => { remove('purchases', id); if (p.acc) remove('txns', 'pur-' + id); closeSheet(); toast('تم الحذف'); };
   });
+}
+
+/* ---------- purchase orders ---------- */
+const PO_ST = {open: ['مفتوح', 'w'], received: ['تم الاستلام', 'ok'], cancelled: ['ملغي', 'g']};
+function vPOrders() {
+  const list = S.porders.slice().sort((a, b) => b.at - a.at); const open = list.filter(o => o.status === 'open');
+  return PH('أوامر الشراء', 'اطلب من المورد، ولما توصلك البضاعة حوّل الأمر لفاتورة شراء', `<button class="btn pri" data-act="po-new"><i data-lucide="plus"></i> أمر شراء</button>`) +
+  `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="clipboard-list"></i> أوامر مفتوحة</span><span class="v">${open.length}</span><span class="small" style="color:#dfe5cf">بقيمة ${omr(open.reduce((a, o) => a + o.total, 0))} ر.ع</span></div></div>
+  <div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>رقم</th><th>التاريخ</th><th>المورد</th><th>الأصناف</th><th class="n">المبلغ</th><th>الحالة</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">PO-${String(o.no).padStart(4, '0')}</b></td><td>${fmtDate(o.at)}</td><td><b>${esc(o.supplier)}</b></td><td class="small">${esc(o.items.map(i => i.qty + '× ' + i.desc).join('، '))}</td><td class="n">${money(o.total)}</td><td><span class="pill ${PO_ST[o.status][1]}">${PO_ST[o.status][0]}</span></td><td class="n" style="white-space:nowrap">${o.status === 'open' ? `<button class="btn sm" data-act="po-receive" data-id="${o.id}"><i data-lucide="file-check"></i> حوّل لفاتورة</button>` : ''}<button class="btn sm icon ghost" data-act="po-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد أوامر شراء</div>'}</div>`;
+}
+function poForm(id) {
+  const o = S.porders.find(x => x.id === id) || {at: Date.now(), supplier: '', items: [{desc: '', qty: 1, price: ''}], note: '', status: 'open'};
+  const sups = [...new Set([...S.purchases.map(x => x.supplier), ...S.porders.map(x => x.supplier)])];
+  const row = (i = {desc: '', qty: 1, price: ''}) => `<div class="grid3 po-line"><input class="in" name="desc" placeholder="الصنف" value="${esc(i.desc)}"><input class="in" name="qty" inputmode="decimal" dir="ltr" placeholder="الكمية" value="${esc(i.qty)}"><input class="in" name="price" inputmode="decimal" dir="ltr" placeholder="سعر الوحدة" value="${esc(i.price)}"></div>`;
+  sheet(`${sh(id ? 'تعديل أمر شراء' : 'أمر شراء جديد')}<form id="pof" class="sec" novalidate><datalist id="sups2">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist>
+  <div class="grid2"><label class="f">المورد<input class="in" name="supplier" list="sups2" value="${esc(o.supplier)}" required></label><label class="f">التاريخ<input class="in" type="date" name="date" value="${dayKey(o.at)}"></label></div>
+  <div class="grid3 small mute"><span>الصنف</span><span>الكمية</span><span>سعر الوحدة (ر.ع)</span></div><div id="poLines">${o.items.map(row).join('')}</div>
+  <button type="button" class="btn sm" id="poAdd"><i data-lucide="plus"></i> سطر</button>
+  <label class="f">ملاحظة<input class="in" name="note" value="${esc(o.note || '')}"></label>
+  ${id ? `<label class="f">الحالة<select class="in" name="status">${Object.entries(PO_ST).map(([k, v]) => `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>` : ''}
+  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>الإجمالي</span><span id="poSum">${money(o.total || 0)}</span></div></div>
+  <div class="row"><button class="btn pri sp"><i data-lucide="check"></i> حفظ</button>${id ? `<button type="button" class="btn" id="poDel"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
+    const lines = () => [...el.querySelectorAll('.po-line')].map(r => ({desc: $('[name=desc]', r).value.trim(), qty: +$('[name=qty]', r).value || 0, price: +$('[name=price]', r).value || 0})).filter(i => i.desc && i.qty > 0);
+    const sum = () => +lines().reduce((a, i) => a + i.qty * i.price, 0).toFixed(3);
+    $('#poLines', el).oninput = () => { $('#poSum', el).innerHTML = money(sum()); };
+    $('#poAdd', el).onclick = () => { $('#poLines', el).insertAdjacentHTML('beforeend', row()); };
+    const dl = $('#poDel', el); if (dl) dl.onclick = () => { remove('porders', id); closeSheet(); toast('تم الحذف'); };
+    $('#pof', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const items = lines(); if (!d.supplier.trim() || !items.length) return toast('اكتب المورد وصنف واحد على الأقل');
+      const no = o.no || (S.porders.reduce((a, x) => Math.max(a, x.no || 0), 0) + 1);
+      put('porders', o.id || uid(), {no, at: new Date(d.date + 'T12:00').getTime(), supplier: d.supplier.trim(), items, total: sum(), note: d.note.trim(), status: d.status || o.status || 'open', by: me.name}); closeSheet(); };
+  });
+}
+function poReceive(id) {
+  const o = S.porders.find(x => x.id === id); if (!o) return;
+  purForm(null, {supplier: o.supplier, desc: `أمر شراء PO-${String(o.no).padStart(4, '0')}: ${o.items.map(i => i.qty + '× ' + i.desc).join('، ')}`, amount: o.total, cat: 'أخرى', poId: o.id});
+}
+
+/* ---------- finance: cash boxes & banks ---------- */
+const accName = id => S.accounts.find(a => a.id === id)?.name || '—';
+const accBal = a => +((+a.opening || 0) + S.txns.filter(t => t.acc === a.id).reduce((x, t) => x + t.amount, 0)).toFixed(3);
+const accOpts = type => { const l = S.accounts.filter(a => a.active !== false).sort((a, b) => (b.type === type) - (a.type === type)); return `<option value="">لا تسجّل</option>` + l.map((a, i) => `<option value="${a.id}" ${i === 0 && a.type === type ? 'selected' : ''}>${esc(a.name)}</option>`).join(''); };
+const TX_KIND = {deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل', close: 'إقفال يومي', purchase: 'فاتورة شراء', opening: 'رصيد افتتاحي'};
+function vFinance() {
+  const acc = S.accounts.slice().sort((a, b) => (a.type > b.type) - (a.type < b.type) || a.at - b.at);
+  const tot = t => acc.filter(a => a.type === t).reduce((x, a) => x + accBal(a), 0);
+  const recent = S.txns.slice().sort((a, b) => b.at - a.at).slice(0, 15);
+  return PH('الخزائن والبنوك', 'أرصدة النقد والبنوك، الإيداع والسحب والتحويل', `<div class="row"><button class="btn" data-act="tx-new" data-k="transfer"><i data-lucide="arrow-left-right"></i> تحويل</button><button class="btn" data-act="tx-new" data-k="withdraw"><i data-lucide="minus"></i> سحب</button><button class="btn" data-act="tx-new" data-k="deposit"><i data-lucide="plus"></i> إيداع</button><button class="btn pri" data-act="acc-new"><i data-lucide="banknote"></i> إضافة خزينة أو بنك</button></div>`) +
+  `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="wallet"></i> إجمالي الرصيد</span><span class="v">${omr(tot('cash') + tot('bank'))}<small>ر.ع</small></span></div><div class="card kpi"><span class="l"><i data-lucide="banknote"></i> الخزائن (نقدي)</span><span class="v">${omr(tot('cash'))}<small>ر.ع</small></span></div><div class="card kpi"><span class="l"><i data-lucide="landmark"></i> البنوك</span><span class="v">${omr(tot('bank'))}<small>ر.ع</small></span></div></div>
+  ${acc.length ? `<div class="board">${acc.map(a => `<article class="card ord acc-card" style="border-inline-start-color:${a.type === 'bank' ? 'var(--maroon)' : 'var(--green)'}"><div class="row"><span class="avatar"><i data-lucide="${a.type === 'bank' ? 'landmark' : 'banknote'}"></i></span><div class="sp"><b>${esc(a.name)}</b><div class="small mute">${a.type === 'bank' ? 'حساب بنكي' : 'خزينة'}${a.bank ? ' · ' + esc(a.bank) : ''}${a.active === false ? ' · موقوف' : ''}</div>${a.iban ? `<div class="small mute" dir="ltr" style="text-align:end">${esc(a.iban)}</div>` : ''}</div><button class="btn sm icon ghost" data-act="acc-edit" data-id="${a.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></div>
+  <div class="row"><span class="mute small">الرصيد</span><span class="sp"></span><b class="num" style="font-size:22px">${money(accBal(a))}</b></div><button class="btn block" data-act="acc-stmt" data-id="${a.id}"><i data-lucide="scroll-text"></i> كشف الحساب</button></article>`).join('')}</div>` : '<div class="card"><div class="empty">ما فيه خزائن أو بنوك. اضغط «إضافة خزينة أو بنك» وابدأ بالخزينة الرئيسية (درج الكاشير)</div></div>'}
+  ${recent.length ? `<div class="card" style="margin-top:14px"><div class="pad"><h3>آخر الحركات</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>التاريخ</th><th>الحساب</th><th>النوع</th><th>البيان</th><th class="n">المبلغ</th></tr></thead><tbody>${recent.map(t => `<tr><td>${fmtDate(t.at)}</td><td>${esc(accName(t.acc))}</td><td><span class="pill g">${TX_KIND[t.kind] || ''}</span></td><td class="small">${esc(t.note || '')}</td><td class="n" style="color:${t.amount < 0 ? 'var(--maroon-t)' : 'var(--ok)'}"><b class="num" dir="ltr">${t.amount < 0 ? '-' : '+'}${omr(Math.abs(t.amount))}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
+}
+function accForm(id) {
+  const a = S.accounts.find(x => x.id === id) || {name: '', type: 'cash', bank: '', iban: '', opening: 0, active: true};
+  sheet(`${sh(id ? 'تعديل ' + esc(a.name) : 'إضافة خزينة أو بنك')}<form id="acf" class="sec" novalidate>
+  <div class="seg" id="acT">${[['cash', 'خزينة (نقدي)'], ['bank', 'حساب بنكي']].map(([k, n]) => `<button type="button" data-t="${k}" class="${a.type === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <label class="f">الاسم<input class="in" name="name" value="${esc(a.name)}" placeholder="الخزينة الرئيسية" required></label>
+  <div class="grid2 bankonly" ${a.type === 'bank' ? '' : 'hidden'}><label class="f">اسم البنك<input class="in" name="bank" value="${esc(a.bank || '')}" placeholder="بنك مسقط"></label><label class="f">رقم الحساب / IBAN<input class="in" name="iban" dir="ltr" value="${esc(a.iban || '')}"></label></div>
+  <label class="f">الرصيد الافتتاحي (ر.ع)<input class="in" name="opening" inputmode="decimal" dir="ltr" value="${esc(a.opening || 0)}"></label>
+  ${id ? `<label class="chk"><input type="checkbox" name="active" ${a.active !== false ? 'checked' : ''}> فعّال</label>` : ''}
+  <button class="btn pri block"><i data-lucide="check"></i> حفظ</button></form>`, el => {
+    let type = a.type;
+    $('#acT', el).onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; type = b.dataset.t; [...$('#acT', el).children].forEach(x => x.classList.toggle('on', x === b)); $('.bankonly', el).hidden = type !== 'bank'; };
+    $('#acf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim()) return toast('اكتب الاسم');
+      put('accounts', a.id || uid(8), {name: d.name.trim(), type, bank: type === 'bank' ? d.bank.trim() : '', iban: type === 'bank' ? d.iban.trim() : '', opening: +d.opening || 0, active: id ? !!d.active : true, at: a.at || Date.now()}); closeSheet(); toast('تم الحفظ'); };
+  });
+}
+function txForm(kind) {
+  if (!S.accounts.length) return toast('أضف خزينة أو بنك أول');
+  const opts = S.accounts.filter(a => a.active !== false).map(a => `<option value="${a.id}">${esc(a.name)} (${omr(accBal(a))})</option>`).join('');
+  const T = {deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل بين الحسابات'}[kind];
+  sheet(`${sh(T)}<form id="txf" class="sec" novalidate>
+  <div class="grid2"><label class="f">${kind === 'transfer' ? 'من' : 'الحساب'}<select class="in" name="acc">${opts}</select></label>${kind === 'transfer' ? `<label class="f">إلى<select class="in" name="to">${opts}</select></label>` : `<label class="f">التاريخ<input class="in" type="date" name="date" value="${today()}"></label>`}</div>
+  <label class="f">المبلغ (ر.ع)<input class="in" name="amount" inputmode="decimal" dir="ltr" required></label>
+  <label class="f">البيان<input class="in" name="note" placeholder="${kind === 'withdraw' ? 'مصروف نثري' : kind === 'deposit' ? 'إيداع من المالك' : 'إيداع النقد في البنك'}"></label>
+  <button class="btn pri block"><i data-lucide="check"></i> تسجيل</button></form>`, el => {
+    if (kind === 'transfer') { const t = $('[name=to]', el); if (t.options.length > 1) t.selectedIndex = 1; }
+    $('#txf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = +d.amount; if (!(v > 0)) return toast('اكتب المبلغ');
+      if (kind === 'transfer' && d.acc === d.to) return toast('اختر حسابين مختلفين');
+      const at = d.date ? new Date(d.date + 'T' + new Date().toTimeString().slice(0, 5)).getTime() : Date.now(); const ref = uid(10); const base = {at, kind, by: me.name, ref};
+      try { const b = F.writeBatch(db);
+        if (kind === 'transfer') { b.set(F.doc(db, 'txns', ref + '-o'), {...base, acc: d.acc, amount: -v, note: `تحويل إلى ${accName(d.to)}${d.note ? ' · ' + d.note : ''}`}); b.set(F.doc(db, 'txns', ref + '-i'), {...base, acc: d.to, amount: v, note: `تحويل من ${accName(d.acc)}${d.note ? ' · ' + d.note : ''}`}); }
+        else b.set(F.doc(db, 'txns', ref), {...base, acc: d.acc, amount: kind === 'withdraw' ? -v : v, note: d.note.trim()});
+        await b.commit(); closeSheet(); toast('تم التسجيل'); } catch (er) { fail(er); }
+    };
+  });
+}
+function accStmt(id) {
+  const a = S.accounts.find(x => x.id === id); if (!a) return;
+  let run = +a.opening || 0; const rows = S.txns.filter(t => t.acc === id).sort((x, y) => x.at - y.at).map(t => { run += t.amount; return {...t, run}; }).reverse();
+  sheet(`${sh('كشف حساب: ' + esc(a.name))}<div class="sec"><div class="tot"><div><span>الرصيد الافتتاحي</span>${money(+a.opening || 0)}</div><div><span>داخل</span>${money(rows.filter(t => t.amount > 0).reduce((x, t) => x + t.amount, 0))}</div><div><span>خارج</span>${money(-rows.filter(t => t.amount < 0).reduce((x, t) => x + t.amount, 0))}</div><div class="g"><span>الرصيد الحالي</span>${money(accBal(a))}</div></div>
+  ${rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">المبلغ</th><th class="n">الرصيد</th><th></th></tr></thead><tbody>${rows.map(t => `<tr><td class="small">${fmtDate(t.at)}</td><td class="small"><span class="pill g">${TX_KIND[t.kind] || ''}</span> ${esc(t.note || '')}</td><td class="n" style="color:${t.amount < 0 ? 'var(--maroon-t)' : 'var(--ok)'}">${t.amount < 0 ? '-' : '+'}${omr(Math.abs(t.amount))}</td><td class="n">${omr(t.run)}</td><td class="n">${['deposit', 'withdraw', 'transfer'].includes(t.kind) && can('finance') ? `<button class="btn sm icon ghost" data-act="tx-del" data-id="${t.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد حركات</div>'}</div>`);
 }
 
 /* ---------- customers ---------- */
@@ -809,7 +919,7 @@ function custForm() {
 
 /* ---------- products ---------- */
 function vProducts() {
-  return PH('المنيو والأسعار', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
+  return PH('الأصناف والأقسام', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
   S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th><th class="n">التكلفة</th><th class="n">الهامش</th><th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td><td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td><td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
@@ -839,6 +949,7 @@ function cropImage(src, done) {
     if (b.dataset.c === '1' && w) { const s = sc(), c = document.createElement('canvas'); c.width = c.height = 420; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 420, 420); g.drawImage(im, -x / s, -y / s, V / s, V / s, 0, 0, 420, 420); done(c.toDataURL('image/jpeg', .76)); }
     L.remove(); };
 }
+const onProducts = f => { if (route() === 'products') return f(); go('products'); setTimeout(f, 120); };
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
@@ -985,8 +1096,8 @@ document.addEventListener('click', e => {
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => soundOn ? (soundOn = false, render()) : enableSound(), 'close-day': closeDay, csv: exportCSV,
-    'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => prodForm(), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
-    'cat-new': () => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; }),
+    'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
+    'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
@@ -994,6 +1105,9 @@ document.addEventListener('click', e => {
       cartMeta.gift = g; posMode = false; if (!ck.name) ck.name = g.to || ''; if (!ck.phone) ck.phone = g.toPhone || '';
       if (g.items?.length) { cart = []; g.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); if (p) addLine(p, defSel(p), i.qty); }); go('menu'); setTimeout(checkout, 300); } else go('menu'); },
     lang: () => setLang(LANG === 'en' ? 'ar' : 'en'),
+    'acc-new': () => accForm(), 'acc-edit': () => accForm(d.id), 'acc-stmt': () => accStmt(d.id), 'tx-new': () => txForm(d.k),
+    'tx-del': async () => { const t = S.txns.find(x => x.id === d.id); if (!t) return; try { const b = F.writeBatch(db); S.txns.filter(x => t.ref && x.ref === t.ref).forEach(x => b.delete(F.doc(db, 'txns', x.id))); b.delete(F.doc(db, 'txns', t.id)); await b.commit(); toast('تم الحذف'); closeSheet(); } catch (er) { fail(er); } },
+    'po-new': () => poForm(), 'po-edit': () => poForm(d.id), 'po-receive': () => poReceive(d.id),
     'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
