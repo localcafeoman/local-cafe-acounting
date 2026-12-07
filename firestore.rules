@@ -87,9 +87,10 @@ service cloud.firestore {
       allow delete: if can('gifts');
       // Staff issue active cards; a customer may only request a card that waits for payment.
       allow create: if can('gifts') || (
-        request.resource.data.keys().hasOnly(['from', 'to', 'toPhone', 'msg', 'amount', 'balance', 'at', 'paid', 'status', 'by'])
+        request.resource.data.keys().hasOnly(['from', 'to', 'toPhone', 'msg', 'items', 'amount', 'balance', 'at', 'paid', 'status', 'by'])
+        && (!('items' in request.resource.data) || (request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 15))
         && request.resource.data.status == 'pending' && request.resource.data.paid == false && request.resource.data.balance == 0
-        && request.resource.data.amount is number && request.resource.data.amount >= 1 && request.resource.data.amount <= 50
+        && request.resource.data.amount is number && request.resource.data.amount >= 0.1 && request.resource.data.amount <= 50
         && request.resource.data.from is string && request.resource.data.from.size() <= 60
         && request.resource.data.to is string && request.resource.data.to.size() <= 60
         && request.resource.data.toPhone is string && request.resource.data.toPhone.size() <= 20

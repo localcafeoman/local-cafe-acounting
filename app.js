@@ -410,29 +410,35 @@ function renderTrack(id) {
 /* ---------- gifts (customer) ---------- */
 function giftBuy() {
   sheet(`${sh('أهدِ صديقك قهوة')}<form id="gf" class="sec" novalidate>
-  <p class="mute" style="margin:0">اختر قيمة الهدية، وبعد ما تدفعها يوصلك رابط ترسله لصديقك على الواتساب، ويطلب فيه أي شي من المنيو.</p>
-  <div class="seg" id="gamt" style="flex-wrap:wrap">${[2, 3, 5, 10].map((a, i) => `<button type="button" class="${i === 1 ? 'on' : ''}" data-amt="${a}">${a} ر.ع</button>`).join('')}</div>
+  <p class="mute" style="margin:0">اختر اللي تبي تهديه من المنيو، وبعد ما تدفع يوصلك رابط ترسله لصديقك على الواتساب، ويستلم هديته من الكافيه.</p>
+  <h3 style="margin-top:6px"><i data-lucide="coffee"></i> اختر الهدية</h3>
+  <div class="gpick" id="gpick">${S.products.filter(p => p.active).map(p => `<div class="gp-row" data-pid="${p.id}"><span class="gp-art">${p.img ? `<img src="${esc(p.img)}" alt="">` : artFor(p)}</span><span class="sp"><b>${esc(p.name)}</b><span class="mute small num">${omr(priceWith(p, defSel(p)))} ر.ع</span></span><span class="qty"><button type="button" class="btn sm icon" data-gq="-1" aria-label="أنقص"><i data-lucide="minus"></i></button><b class="num">0</b><button type="button" class="btn sm icon" data-gq="1" aria-label="أضف"><i data-lucide="plus"></i></button></span></div>`).join('') || '<div class="empty">المنيو فارغ</div>'}</div>
   <h3 style="margin-top:6px"><i data-lucide="heart"></i> لمين الهدية؟</h3>
   <div class="grid2"><label class="f">اسم صديقك<input class="in" name="to" required></label><label class="f">واتساب صديقك<input class="in" name="toPhone" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <label class="f">رسالتك له<textarea class="in" name="msg" maxlength="160" placeholder="صباحك قهوة ☕"></textarea></label>
   <h3 style="margin-top:6px"><i data-lucide="user"></i> بياناتك</h3>
   <div class="grid2"><label class="f">اسمك<input class="in" name="from" value="${esc(ck.name)}" required></label><label class="f">رقم الواتساب<input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <div class="grid2"><label class="f">نوع سيارتك ولونها<input class="in" name="type" value="${esc([ck.color, ck.type].filter(Boolean).join(' '))}" placeholder="أبيض لاندكروزر"></label><label class="f">رقم اللوحة<input class="in" name="plate" value="${esc(ck.plate)}"></label></div>
-  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(3)}</span></div><div class="mute small">${S.settings.payOnline ? 'تدفعها أونلاين' : 'تدفعها للموظف عند سيارتك (نقدي أو شبكة)، وبعدها تتفعّل الهدية'}</div></div>
+  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(0)}</span></div><div class="mute small">${S.settings.payOnline ? 'تدفعها أونلاين' : 'تدفعها للموظف عند سيارتك (نقدي أو شبكة)، وبعدها تتفعّل الهدية'}</div></div>
   <button class="btn acc block" style="min-height:54px"><i data-lucide="gift"></i> اطلب بطاقة الهدية</button></form>`, el => {
-    let amt = 3;
-    $('#gamt', el).onclick = e => { const b = e.target.closest('[data-amt]'); if (!b) return; amt = +b.dataset.amt; [...$('#gamt', el).children].forEach(x => x.classList.toggle('on', x === b)); $('#gsum', el).innerHTML = money(amt); };
+    const pick = {}; let amt = 0;
+    const gItems = () => Object.entries(pick).filter(([, q]) => q > 0).map(([pid, qty]) => { const p = S.products.find(x => x.id === pid); return {pid, name: p.name, qty, price: +priceWith(p, defSel(p)).toFixed(3)}; });
+    $('#gpick', el).onclick = e => { const b = e.target.closest('[data-gq]'); if (!b) return; const row = b.closest('[data-pid]'); const id = row.dataset.pid;
+      pick[id] = Math.max(0, Math.min(9, (pick[id] || 0) + +b.dataset.gq)); $('.qty b', row).textContent = pick[id]; row.classList.toggle('on', pick[id] > 0);
+      amt = +gItems().reduce((a, i) => a + i.qty * i.price, 0).toFixed(3); $('#gsum', el).innerHTML = money(amt); };
     $('#gf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+      const items = gItems(); if (!items.length) return toast('اختر الهدية من المنيو');
+      if (amt > 50) return toast('الحد الأعلى للهدية 50 ر.ع');
       if (!d.from.trim() || !d.to.trim()) return toast('اكتب اسمك واسم صديقك');
       if (phoneIntl(d.phone).length < 11) return toast('اكتب رقم واتساب صحيح');
       if (!d.type.trim() && !d.plate.trim()) return toast('اكتب سيارتك عشان نجيك ونستلم المبلغ');
       const btn = $('#gf button.acc', el); btn.disabled = true;
       Object.assign(ck, {name: d.from.trim(), phone: d.phone.trim(), plate: d.plate.trim()});
       const gc = code(10);
-      const g = {from: d.from.trim(), to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
+      const g = {from: d.from.trim(), to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), items, amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
       try {
         await F.setDoc(F.doc(db, 'gifts', gc), g);
-        const o = mkOrder({items: [{pid: 'gift', name: `بطاقة هدية لـ ${g.to}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {color: '', type: d.type.trim(), plate: d.plate.trim()}, pay: 'atcar', source: 'qr', name: g.from, phone: d.phone.trim(), note: 'هدية: ادفع وفعّل البطاقة'});
+        const o = mkOrder({items: [{pid: 'gift', name: `هدية لـ ${g.to}: ${items.map(i => i.qty + '× ' + i.name).join('، ')}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {color: '', type: d.type.trim(), plate: d.plate.trim()}, pay: 'atcar', source: 'qr', name: g.from, phone: d.phone.trim(), note: 'هدية: ادفع وفعّل البطاقة'});
         Object.assign(o, {staffId: '', giftDone: false, paid: false, giftFor: gc, vat: 0});
         const ref = F.doc(F.collection(db, 'orders'));
         await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n; tx.set(cRef, {n}); tx.set(ref, strip(o)); });
@@ -450,7 +456,7 @@ function giftShare(g) {
   <a class="btn wa block" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a></div>`);
 }
 const giftCardHTML = g => `<div class="giftcard"><div class="ribbon"></div><div class="row"><img src="logo-white.png" alt="Local"><span class="sp"></span><span class="pill" style="background:rgb(255 255 255/.15);color:#fff">بطاقة هدية</span></div>
-  <div style="margin-top:56px;display:grid;gap:6px"><div>إلى <b>${esc(g.to)}</b></div><div class="amt num">${omr(g.balance)} <small style="font-size:18px">ر.ع</small></div><div style="opacity:.9">${esc(g.msg || 'قهوتك علينا ☕')}</div><div class="small" style="opacity:.8">من ${esc(g.from)} · الكود <b dir="ltr">${esc(g.code)}</b></div></div></div>`;
+  <div style="margin-top:56px;display:grid;gap:6px"><div>إلى <b>${esc(g.to)}</b></div>${g.items?.length ? `<div class="gitems">${g.items.map(i => `<span><b class="num">${i.qty}×</b> ${esc(i.name)}</span>`).join('')}</div>` : `<div class="amt num">${omr(g.balance)} <small style="font-size:18px">ر.ع</small></div>`}<div style="opacity:.9">${esc(g.msg || 'قهوتك علينا ☕')}</div><div class="small" style="opacity:.8">من ${esc(g.from)} · الكود <b dir="ltr">${esc(g.code)}</b></div></div></div>`;
 let giftUnsub = null, giftId = '', giftDoc;
 const myGift = c => { try { return JSON.parse(localStorage.getItem('lc.gifts') || '[]').includes(c); } catch (e) { return false; } };
 function renderGift(c) {
@@ -468,8 +474,8 @@ function renderGift(c) {
   else if (sender && g.balance > 0) body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> الهدية مفعّلة</span><b>أرسلها لـ ${esc(g.to)}</b></div>
   <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>
   <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>`;
-  else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استخدم هديتك</b><span class="mute">اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.</span><div class="qrbox" id="gq"></div></div>
-  <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> اطلب الحين</button>` : '<div class="pill g" style="margin:auto">تم استخدام رصيد الهدية بالكامل</div>'}`;
+  else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «اطلب هديتك» واكتب سيارتك، ونجيبها لك. أو اعرض الرمز للكاشير.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
+  <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'اطلب هديتك' : 'اطلب الحين'}</button>` : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>'}`;
   $('#app').innerHTML = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
   icons(); const el = $('#gq'); if (el && g) qr(el, c);
 }
@@ -855,7 +861,9 @@ document.addEventListener('click', e => {
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
-    'use-gift': async () => { const g = await fetchGift(d.code); if (g && g.balance > 0) cartMeta.gift = g; go('menu'); },
+    'use-gift': async () => { const g = await fetchGift(d.code); if (!g || !(g.balance > 0)) return toast('الهدية غير متاحة');
+      cartMeta.gift = g; posMode = false;
+      if (g.items?.length) { cart = []; g.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); if (p) addLine(p, defSel(p), i.qty); }); go('menu'); setTimeout(checkout, 300); } else go('menu'); },
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
