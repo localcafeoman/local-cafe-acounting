@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796698802';
+import {DICT} from './i18n-dict.js?v=1796699422';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,8 +60,10 @@ const SUB = {
   sales: [['sales', 'فواتير المبيعات', 'file-text']],
   purchases: [['purchases', 'فواتير المشتريات', 'file-text'], ['porders', 'أوامر الشراء', 'clipboard-list']],
   finance: [['finance', 'الخزائن والبنوك', 'banknote']],
+  customers: [['customers', 'قائمة العملاء', 'users'], ['loyalty', 'نقاط الولاء', 'star'], ['coupons', 'الكوبونات', 'ticket-percent']],
   products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']]};
-const ROUTE_PERM = {porders: 'purchases'};
+const ROUTE_PERM = {porders: 'purchases', loyalty: 'customers'};
+const subOk = x => x[0][0] === '!' || can(ROUTE_PERM[x[0]] || x[0]);
 const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
 const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
 const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير', barista: 'باريستا'};
@@ -77,7 +79,7 @@ let db;
 try { db = F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
 if (firebaseConfig.emulator) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة توصلك لين سيارتك', vat: 5, msgNew: 'هلا {name} 👋 استلمنا طلبك رقم {no} من لوكال كافيه وجاري تحضيره ☕', msgReady: 'طلبك رقم {no} جاهز وفي الطريق لسيارتك ({car}) 🚗', loyalty: 6, payOnline: false, best: []};
-let S = {settings: {...DEF_SETTINGS}, accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}};
+let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}};
 let ready = {menu: false, auth: false, setup: null};
 const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' ? 'لا توجد صلاحية لهذا الإجراء' : 'تعذّر الحفظ، تحقق من الاتصال'); };
 const put = (col, id, data) => F.setDoc(F.doc(db, col, id), data, {merge: true}).catch(fail);
@@ -91,6 +93,9 @@ const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(
 const MENU_KEY = 'lc.menu.v1';
 try { const m = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); if (m && m.products?.length) { S.settings = {...DEF_SETTINGS, ...m.settings}; S.cats = m.cats; S.products = m.products; ready.menu = true; } } catch (e) {}
 let mcT = 0; const saveMenu = () => { trRe = null; clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
+const LP_DEF = {on: true, rate: 10, redeemPts: 100, redeemVal: 1};
+let LP = {...LP_DEF};
+F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { LP = {...LP_DEF, ...(d.data() || {})}; soon(); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'products'), snap => { S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; saveMenu(); soon(); }, () => { ready.menu = true; soon(); });
@@ -112,7 +117,7 @@ function startStaff() {
     if (!firstOrders) { const fresh = snap.docChanges().filter(c => c.type === 'added' && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (fresh.length) { chime(); toast(`طلب جديد #${fresh[fresh.length - 1].doc.data().no}`); } }
     firstOrders = false; soon(); }, e => { console.warn('orders', e.code); retry(); }));
   if (can('purchases') || can('dashboard')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
-  if (can('customers')) unsubs.push(listen('customers', F.collection(db, 'customers')));
+  if (can('customers')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
   if (can('coupons')) unsubs.push(listen('coupons', F.collection(db, 'coupons'), d => ({...d.data(), code: d.id})));
   if (can('gifts') || can('dashboard')) unsubs.push(listen('gifts', F.collection(db, 'gifts'), d => ({...d.data(), code: d.id})));
   if (can('staff')) unsubs.push(listen('employees', F.collection(db, 'staff')));
@@ -120,7 +125,7 @@ function startStaff() {
   if (['finance', 'sales', 'purchases'].some(can)) { unsubs.push(listen('accounts', F.collection(db, 'accounts'))); unsubs.push(listen('txns', F.collection(db, 'txns'))); }
   if (can('purchases')) unsubs.push(listen('porders', F.collection(db, 'porders')));
 }
-function stopStaff() { unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
+function stopStaff() { unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
 
 /* ---------- auth ---------- */
 let me = null; let meUnsub = null;
@@ -275,7 +280,7 @@ function install() {
 }
 
 /* ---------- routing ---------- */
-const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'customers', 'products', 'coupons', 'gifts', 'staff', 'settings', 'more'];
+const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'settings', 'more'];
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 
 function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
@@ -664,11 +669,11 @@ const activeCount = () => S.orders.filter(o => ['new', 'preparing', 'ready'].inc
 function renderStaff(r) {
   if (r !== 'more' && r !== 'pos' && !can(ROUTE_PERM[r] || r)) { const f = me.perms.find(p => p !== 'pos'); return f && f !== r ? go(f) : renderDenied(); }
   if (r === 'pos') { if (!can('pos')) return renderDenied(); posMode = true; return renderMenu(); }
-  const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos');
+  const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos' && !(p[0] === 'coupons' && can('customers')));
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
-  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
-  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
+  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
+  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="logo-white.png" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="sound" aria-label="الصوت"><i data-lucide="${soundOn ? 'bell-ring' : 'bell-off'}"></i></button><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
@@ -678,7 +683,7 @@ function renderStaff(r) {
 }
 function renderDenied() { $('#app').innerHTML = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
-function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!') : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
+function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (days - 1)); return t >= s.getTime(); };
@@ -946,13 +951,67 @@ function custList() {
 }
 
 function vCustomers() {
-  const L = S.settings.loyalty || 0;
+  const L = 0; const ptsOf = c => (S.customers.find(x => x.id === c.key) || {}).points || 0;
   const all = custList(); const list = all.filter(x => !q || ((x.c.name || '') + x.c.phone).includes(q)).sort((a, b) => b.s.spent - a.s.spent);
-  return PH('العملاء', `${all.length} عميل · آخر 35 يوم${L ? ` · كل ${L} طلبات = مشروب مجاني` : ''}`, `<button class="btn pri" data-act="cust-new"><i data-lucide="user-plus"></i> عميل</button>`) +
+  return PH('العملاء', `${all.length} عميل · آخر 35 يوم${LP.on ? ` · ${LP.rate} نقطة لكل ريال` : ''}`, `<button class="btn pri" data-act="cust-new"><i data-lucide="user-plus"></i> عميل</button>`) +
   `<div class="row" style="margin-bottom:14px"><input class="in" id="q" placeholder="بحث بالاسم أو الرقم" value="${esc(q)}" style="max-width:360px"></div>
   ${list.length ? `<div class="clist">${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; const car = s.car ? [s.car.color, s.car.type].filter(Boolean).join(' ') : ''; return `<div class="card ccard"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc((c.name || '?')[0])}</span><div class="sp" style="min-width:0"><b>${esc(c.name || 'زبون')}</b><div class="small mute" dir="ltr" style="text-align:end">${esc(c.phone || '')}</div></div>${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name || ''} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}</div>
-  <div class="cstats"><span><small>الطلبات</small><b class="num">${s.n}</b></span><span><small>الإنفاق</small><b class="num">${omr(s.spent)}</b></span><span><small>آخر زيارة</small><b>${s.last ? fmtDate(s.last) : '—'}</b></span>${L ? `<span><small>الولاء</small><b class="${prog === 0 && s.n ? 'okc' : ''}">${prog}/${L}${earned ? ` · ${earned} 🎁` : ''}</b></span>` : ''}</div>${car ? `<div class="small mute row" style="gap:6px"><i data-lucide="car" style="width:16px;height:16px"></i>${esc(car)}</div>` : ''}</div>`; }).join('')}</div>` : ''}
-  <div class="card ctable">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th>السيارة</th><th class="n">الطلبات</th><th class="n">الإنفاق</th><th>آخر زيارة</th><th>الولاء</th><th></th></tr></thead><tbody>${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; return `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone)}</td><td>${s.car ? esc([s.car.color, s.car.type].filter(Boolean).join(' ')) : ''}</td><td class="n">${s.n}</td><td class="n">${money(s.spent)}</td><td class="mute">${s.last ? fmtDate(s.last) : ''}</td><td>${L ? `<span class="pill ${prog === 0 && s.n ? 'ok' : 'g'}">${prog}/${L}${earned ? ` · ${earned} 🎁` : ''}</span>` : ''}</td><td class="n">${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد عملاء</div>'}</div>`;
+  <div class="cstats"><span><small>الطلبات</small><b class="num">${s.n}</b></span><span><small>الإنفاق</small><b class="num">${omr(s.spent)}</b></span><span><small>آخر زيارة</small><b>${s.last ? fmtDate(s.last) : '—'}</b></span>${LP.on ? `<span><small>النقاط</small><b class="okc num">${ptsOf(c)}</b></span>` : ''}</div>${car ? `<div class="small mute row" style="gap:6px"><i data-lucide="car" style="width:16px;height:16px"></i>${esc(car)}</div>` : ''}</div>`; }).join('')}</div>` : ''}
+  <div class="card ctable">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th>السيارة</th><th class="n">الطلبات</th><th class="n">الإنفاق</th><th>آخر زيارة</th><th>النقاط</th><th></th></tr></thead><tbody>${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; return `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone)}</td><td>${s.car ? esc([s.car.color, s.car.type].filter(Boolean).join(' ')) : ''}</td><td class="n">${s.n}</td><td class="n">${money(s.spent)}</td><td class="mute">${s.last ? fmtDate(s.last) : ''}</td><td>${LP.on ? `<span class="pill ok">${ptsOf(c)}</span>` : ''}</td><td class="n">${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد عملاء</div>'}</div>`;
+}
+/* ---------- loyalty points ---------- */
+async function earnPoints(o) {
+  const k = phoneIntl(o.phone); if (!LP.on || o.giftFor || o.ptsDone || k.length < 11 || o.status === 'cancelled') return;
+  const n = Math.floor(amt(o) * LP.rate); if (n <= 0) return;
+  try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {name: o.name || '', phone: o.phone, points: F.increment(n), earned: F.increment(n), last: Date.now()}, {merge: true});
+    b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
+}
+function vLoyalty() {
+  const cs = S.customers.filter(c => (c.points || 0) > 0 || c.earned).sort((a, b) => (b.points || 0) - (a.points || 0));
+  const out = cs.reduce((a, c) => a + (c.points || 0), 0); const val = LP.redeemPts ? out / LP.redeemPts * LP.redeemVal : 0;
+  return PH('نقاط الولاء', 'الزبون يكسب نقاط مع كل طلب يتسلّمه، ويستبدلها بخصم', `<button class="btn pri" data-act="pts-adj"><i data-lucide="plus"></i> إضافة نقاط</button>`) +
+  `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="star"></i> نقاط عند الزبائن</span><span class="v">${out}</span><span class="small" style="color:#dfe5cf">قيمتها ${omr(val)} ر.ع</span></div><div class="card kpi"><span class="l"><i data-lucide="users"></i> أعضاء البرنامج</span><span class="v">${cs.length}</span></div><div class="card kpi"><span class="l"><i data-lucide="${LP.on ? 'toggle-right' : 'toggle-left'}"></i> البرنامج</span><span class="v" style="font-size:20px">${LP.on ? 'مفعّل' : 'موقوف'}</span></div></div>
+  <div class="card pad" style="margin-bottom:14px"><h3 style="margin-top:0"><i data-lucide="settings-2"></i> إعدادات النقاط</h3><form id="lpf" class="grid3" style="align-items:end">
+  <label class="chk"><input type="checkbox" name="on" ${LP.on ? 'checked' : ''}> تفعيل نقاط الولاء</label>
+  <label class="f">نقاط لكل 1 ر.ع<input class="in" name="rate" inputmode="decimal" dir="ltr" value="${esc(LP.rate)}"></label>
+  <div class="grid2"><label class="f">كل كم نقطة<input class="in" name="redeemPts" inputmode="numeric" dir="ltr" value="${esc(LP.redeemPts)}"></label><label class="f">= خصم (ر.ع)<input class="in" name="redeemVal" inputmode="decimal" dir="ltr" value="${esc(LP.redeemVal)}"></label></div>
+  <button class="btn pri">حفظ الإعدادات</button></form><p class="small mute" style="margin:8px 0 0">مثال: ${LP.rate} نقطة لكل ريال، يعني طلب بـ 2 ر.ع يعطي ${Math.floor(2 * LP.rate)} نقطة. وكل ${LP.redeemPts} نقطة = ${omr(LP.redeemVal)} ر.ع خصم.</p></div>
+  <div class="card">${cs.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th class="n">النقاط</th><th class="n">تساوي</th><th class="n">مكتسبة</th><th></th></tr></thead><tbody>${cs.map(c => `<tr><td><b>${esc(c.name || 'زبون')}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone || '')}</td><td class="n"><b class="num">${c.points || 0}</b></td><td class="n">${omr((c.points || 0) / (LP.redeemPts || 1) * LP.redeemVal)}</td><td class="n mute">${c.earned || 0}</td><td class="n" style="white-space:nowrap">${(c.points || 0) >= LP.redeemPts ? `<button class="btn sm acc" data-act="pts-redeem" data-id="${c.id}"><i data-lucide="ticket-percent"></i> استبدال</button>` : ''}<button class="btn sm icon ghost" data-act="pts-adj" data-id="${c.id}" aria-label="تعديل النقاط"><i data-lucide="diff"></i></button><button class="btn sm icon ghost" data-act="pts-log" data-id="${c.id}" aria-label="السجل"><i data-lucide="history"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">ما فيه نقاط بعد. الزبون يكسب نقاط أول ما يتسلّم طلبه</div>'}</div>`;
+}
+function ptsAdj(id) {
+  const c = S.customers.find(x => x.id === id);
+  sheet(`${sh(c ? 'نقاط ' + esc(c.name || '') : 'إضافة نقاط')}<form id="paf" class="sec" novalidate>
+  ${c ? `<div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>الرصيد الحالي</span><b>${c.points || 0} نقطة</b></div></div>` : `<div class="grid2"><label class="f">اسم العميل<input class="in" name="name"></label><label class="f">رقم الواتساب<input class="in" name="phone" dir="ltr" inputmode="tel" required></label></div>`}
+  <div class="seg" id="paT"><button type="button" class="on" data-s="1">إضافة</button><button type="button" data-s="-1">خصم</button></div>
+  <label class="f">عدد النقاط<input class="in" name="pts" inputmode="numeric" dir="ltr" required></label><label class="f">السبب<input class="in" name="note" placeholder="تعويض، هدية، تصحيح…"></label>
+  <button class="btn pri block"><i data-lucide="check"></i> حفظ</button></form>`, el => {
+    let sign = 1; $('#paT', el).onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; sign = +b.dataset.s; [...$('#paT', el).children].forEach(x => x.classList.toggle('on', x === b)); };
+    $('#paf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const n = Math.round(+d.pts || 0); if (!(n > 0)) return toast('اكتب عدد النقاط');
+      const k = c ? c.id : phoneIntl(d.phone || ''); if (!c && k.length < 11) return toast('اكتب رقم واتساب صحيح');
+      if (sign < 0 && n > (c?.points || 0)) return toast('النقاط أكثر من رصيد العميل');
+      try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {...(c ? {} : {name: (d.name || '').trim(), phone: d.phone.trim()}), points: F.increment(sign * n), ...(sign > 0 ? {earned: F.increment(n)} : {})}, {merge: true});
+        b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: sign * n, kind: 'manual', note: d.note.trim(), by: me.name}); await b.commit(); closeSheet(); toast('تم الحفظ'); } catch (er) { fail(er); }
+    };
+  });
+}
+function ptsRedeem(id) {
+  const c = S.customers.find(x => x.id === id); if (!c) return; const times = Math.floor((c.points || 0) / LP.redeemPts); if (!times) return toast('النقاط ما تكفي');
+  sheet(`${sh('استبدال نقاط ' + esc(c.name || ''))}<form id="prf2" class="sec" novalidate><div class="tot"><div><span>رصيده</span><b>${c.points} نقطة</b></div><div class="g"><span>كل ${LP.redeemPts} نقطة</span>${money(LP.redeemVal)}</div></div>
+  <label class="f">كم مرة يستبدل؟ (حد أعلى ${times})<input class="in" name="t" inputmode="numeric" dir="ltr" value="${times}"></label>
+  <p class="small mute" style="margin:0">يطلع له كوبون خصم يستخدمه مرة وحدة، وترسله له على الواتساب.</p><button class="btn acc block"><i data-lucide="ticket-percent"></i> أنشئ الكوبون</button></form>`, el => {
+    $('#prf2', el).onsubmit = async e => { e.preventDefault(); const t = Math.min(times, Math.max(1, Math.round(+new FormData(e.target).get('t') || 1))); const pts = t * LP.redeemPts, value = +(t * LP.redeemVal).toFixed(3);
+      const cc = 'LP' + code(6); const exp = new Date(); exp.setMonth(exp.getMonth() + 3);
+      try { const b = F.writeBatch(db); b.set(F.doc(db, 'coupons', cc), {type: 'amount', value, min: 0, max: 1, expires: dayKey(exp), note: `نقاط ولاء: ${c.name || c.phone}`, active: true, used: 0});
+        b.update(F.doc(db, 'customers', c.id), {points: F.increment(-pts), redeemed: F.increment(pts)}); b.set(F.doc(db, 'plog', uid(12)), {cust: c.id, at: Date.now(), pts: -pts, kind: 'redeem', note: `كوبون ${cc} بقيمة ${omr(value)} ر.ع`, by: me.name}); await b.commit();
+        const url = baseURL() + '#coupon-' + cc; const msg = `هلا ${c.name || ''} 👋 استبدلنا ${pts} نقطة من نقاطك في لوكال كافيه بخصم ${omr(value)} ر.ع ☕\nاطلب من هنا والخصم يتفعّل تلقائياً: ${url}`;
+        sheet(`${sh('الكوبون جاهز')}<div class="sec" style="text-align:center"><div class="pill ok" style="margin:auto">خصم ${omr(value)} ر.ع</div><div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>${c.phone ? `<a class="btn wa block" href="${esc(waLink(c.phone, msg))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسله على الواتساب</a>` : ''}</div>`);
+      } catch (er) { fail(er); }
+    };
+  });
+}
+function ptsLog(id) {
+  const c = S.customers.find(x => x.id === id); const rows = S.plog.filter(l => l.cust === id).sort((a, b) => b.at - a.at);
+  sheet(`${sh('سجل نقاط ' + esc(c?.name || ''))}<div class="sec">${rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">النقاط</th></tr></thead><tbody>${rows.map(l => `<tr><td class="small">${fmtDate(l.at)}</td><td class="small">${esc(l.note || '')}${l.by ? ` <span class="mute">· ${esc(l.by)}</span>` : ''}</td><td class="n" dir="ltr" style="color:${l.pts < 0 ? 'var(--maroon-t)' : 'var(--ok)'}"><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد سجل</div>'}</div>`);
 }
 function custForm() {
   sheet(`${sh('عميل جديد')}<form id="cf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" required></label><label class="f">رقم الواتساب<input class="in" name="phone" dir="ltr" inputmode="tel"></label><label class="f">ملاحظة<input class="in" name="note"></label><button class="btn pri block">حفظ</button></form>`, el => {
@@ -1100,7 +1159,7 @@ function vSettings() {
   <label class="f">رسالة استلام الطلب (واتساب)<textarea class="in" name="msgNew">${esc(st.msgNew)}</textarea></label>
   <label class="f">رسالة الطلب جاهز (واتساب)<textarea class="in" name="msgReady">${esc(st.msgReady)}</textarea></label>
   <p class="mute small" style="margin:0">المتغيرات: {name} اسم الزبون · {no} رقم الطلب · {car} السيارة</p>
-  <label class="f">برنامج الولاء: مشروب مجاني كل كم طلب (0 = إيقاف)<input class="in" name="loyalty" inputmode="numeric" dir="ltr" value="${esc(st.loyalty)}"></label>
+  
   <button class="btn pri">حفظ الإعدادات</button></form>
   <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="linkbox"><code>${esc(baseURL() + '#menu')}</code><button class="btn sm" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i></button></div></div>
   <div class="card pad sec" style="margin:0"><h3><i data-lucide="credit-card"></i> الدفع أونلاين (ثواني)</h3><p class="mute small" style="margin:0">${st.payOnline ? 'مفعّل.' : 'غير مفعّل بعد. الزبائن يدفعون عند الاستلام (نقدي أو شبكة). يتفعّل بعد ربط حساب ثواني.'}</p></div>
@@ -1111,6 +1170,7 @@ function vSettings() {
 const labelTables = () => document.querySelectorAll('table.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (hs[i] && !td.hasAttribute('data-l')) td.setAttribute('data-l', hs[i]); })); });
 function afterStaff(r) {
   labelTables();
+  if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => toast('تم الحفظ')).catch(fail); };
   if (r === 'dashboard') drawChart();
   if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
@@ -1132,7 +1192,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}); if (d.to === 'preparing') useGift(o); return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') earnPoints(o); return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
@@ -1158,6 +1218,7 @@ document.addEventListener('click', e => {
     drawer: () => { drawer = !drawer; $('.shell')?.classList.toggle('drawer', drawer); },
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
+    'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
     'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();

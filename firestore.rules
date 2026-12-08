@@ -14,7 +14,7 @@ service cloud.firestore {
     // Café settings and menu: everyone reads, only permitted staff edit.
     match /settings/{id} {
       allow read: if true;
-      allow write: if can('settings');
+      allow write: if can('settings') || (id == 'loyalty' && can('customers'));
     }
     match /cats/{id} {
       allow read: if true;
@@ -119,6 +119,13 @@ service cloud.firestore {
     }
     match /customers/{id} {
       allow read, write: if can('customers');
+      // Staff who hand over an order add the customer's loyalty points.
+      allow create, update: if can('orders') || can('pos');
+    }
+    // Loyalty points history.
+    match /plog/{id} {
+      allow read: if can('customers');
+      allow create: if can('customers') || can('orders') || can('pos');
     }
     match /closes/{id} {
       allow read, write: if can('sales');
