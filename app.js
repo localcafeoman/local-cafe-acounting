@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796755322';
+import {DICT} from './i18n-dict.js?v=1796756164';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -791,7 +791,7 @@ function drawChart() {
 }
 function ordersTable(list) {
   if (!list.length) return '<div class="empty">لا توجد طلبات</div>';
-  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${o.name ? esc(o.name) : o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : 'زبون'}${o.giftFor ? ' <span class="pill m"><i data-lucide="gift"></i> بيع هدية</span>' : o.gift ? ' <span class="pill m"><i data-lucide="gift"></i> مدفوع بهدية</span>' : ''}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${o.refunded ? 'm' : STATUS[o.status][1]}">${o.refunded ? 'مسترجع' : STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td><td class="n">${o.giftFor && isOwner() && o.status !== 'cancelled' && !giftUsed(S.gifts.find(x => x.code === o.giftFor) || {}) ? `<button class="btn sm" data-act="gift-refund" data-code="${esc(o.giftFor)}"><i data-lucide="undo-2"></i> استرجاع</button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn sm icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${o.name ? esc(o.name) : o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : 'زبون'}${o.giftFor ? ' <span class="pill m"><i data-lucide="gift"></i> بيع هدية</span>' : o.gift ? ' <span class="pill m"><i data-lucide="gift"></i> مدفوع بهدية</span>' : ''}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${o.refunded ? 'm' : STATUS[o.status][1]}">${o.refunded ? 'مسترجع' : STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td><td class="n">${o.giftFor && isOwner() && o.status !== 'cancelled' && !giftUsed(S.gifts.find(x => x.code === o.giftFor) || {}) ? `<button class="btn sm" data-act="gift-refund" data-code="${esc(o.giftFor)}"><i data-lucide="undo-2"></i> استرجاع</button>` : ''}<button class="btn sm icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>${can('invedit') && !o.giftFor ? `<button class="btn sm icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
 /* ---------- edit / delete a sales invoice ---------- */
@@ -818,6 +818,25 @@ function invForm(id) {
     };
     bind();
   });
+}
+/* After handing over an order: quick print / edit / delete for a few seconds. */
+function doneToast(o) {
+  document.querySelector('.toast.act')?.remove(); const d = document.createElement('div'); d.className = 'toast act';
+  d.innerHTML = `<span>تم تسليم الطلب #${o.no}</span><button class="btn sm" data-act="inv-print" data-id="${o.id}"><i data-lucide="printer"></i> طباعة</button>${can('invedit') && !o.giftFor ? `<button class="btn sm icon" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}`;
+  document.body.appendChild(d); icons(); setTimeout(() => d.remove(), 9000);
+}
+/* Prints an 80 mm receipt for one invoice. */
+function printInv(id) {
+  const o = findOrder(id); if (!o) return; const st = S.settings; let pa = $('#printArea'); if (!pa) { pa = document.createElement('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
+  const car = [o.car?.color, o.car?.type, o.car?.plate].filter(Boolean).join(' ');
+  pa.innerHTML = `<div class="rcp"><img src="logo-green.png" alt=""><div class="c">${esc(st.name || 'Local Cafe')}</div>${st.vatNo ? `<div class="c small">الرقم الضريبي: ${esc(st.vatNo)}</div>` : ''}<div class="c"><b>فاتورة ضريبية مبسطة</b></div>
+  <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${car ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}
+  <hr>${o.items.map(l => `<div class="rr"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<small> (${esc(l.opts)})</small>` : ''}</span><span>${omr(l.qty * l.price)}</span></div>`).join('')}<hr>
+  <div class="rr"><span>المجموع</span><span>${omr(o.sub)}</span></div>${o.disc ? `<div class="rr"><span>الخصم${o.coupon ? ' ' + esc(o.coupon) : ''}</span><span>-${omr(o.disc)}</span></div>` : ''}${o.giftUse ? `<div class="rr"><span>رصيد هدية</span><span>-${omr(o.giftUse)}</span></div>` : ''}
+  <div class="rr"><span>منها ضريبة ${esc(st.vat)}%</span><span>${omr(o.vat)}</span></div><div class="rr big"><span>الإجمالي</span><b>${omr(o.total)} ر.ع</b></div><div class="rr"><span>طريقة الدفع</span><span>${PAY[o.pay] || ''}</span></div>${o.status === 'cancelled' ? '<div class="c"><b>ملغية</b></div>' : ''}
+  <hr><div class="c">شكراً لزيارتكم ☕</div></div>`;
+  document.body.classList.add('printing'); const done = () => { document.body.classList.remove('printing'); removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done); const im = $('img', pa); const go2 = () => setTimeout(() => { print(); setTimeout(done, 1500); }, 50); im.complete ? go2() : (im.onload = im.onerror = go2);
 }
 function invDel(id) {
   const o = findOrder(id); if (!o) return;
@@ -856,7 +875,7 @@ function orderCard(o) {
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   <div class="row">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri sp" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}
   ${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}
-  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) && can('invedit') && !o.giftFor ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
+  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) && can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
 }
 
 /* ---------- sales & daily close ---------- */
@@ -1340,7 +1359,7 @@ function vSettings() {
   return PH('الإعدادات', 'بيانات الكافيه، رسائل الواتساب، ورمز QR للمنيو') +
   `<div class="dgrid"><form id="sf" class="card pad sec" novalidate style="margin:0">
   <div class="grid2"><label class="f">اسم الكافيه<input class="in" name="name" value="${esc(st.name)}"></label><label class="f">نسبة الضريبة %<input class="in" name="vat" inputmode="decimal" dir="ltr" value="${esc(st.vat)}"></label></div>
-  <label class="f">العبارة تحت الشعار<input class="in" name="tagline" value="${esc(st.tagline)}"></label>
+  <div class="grid2"><label class="f">العبارة تحت الشعار<input class="in" name="tagline" value="${esc(st.tagline)}"></label><label class="f">الرقم الضريبي (يظهر في الفاتورة)<input class="in" name="vatNo" dir="ltr" value="${esc(st.vatNo || '')}"></label></div>
   <label class="f">رسالة استلام الطلب (واتساب)<textarea class="in" name="msgNew">${esc(st.msgNew)}</textarea></label>
   <label class="f">رسالة الطلب جاهز (واتساب)<textarea class="in" name="msgReady">${esc(st.msgReady)}</textarea></label>
   <p class="mute small" style="margin:0">المتغيرات: {name} اسم الزبون · {no} رقم الطلب · {car} السيارة</p>
@@ -1364,7 +1383,7 @@ function afterStaff(r) {
   if (r === 'dashboard') drawChart();
   if (r === 'settings' && $('#payf')) $('#payf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {payCash: !!d.payCash, payCard: !!d.payCard, payBank: !!d.payBank, bankHolder: d.bankHolder.trim(), bankName: d.bankName.trim(), bankPhone: d.bankPhone.trim(), bankAcct: d.bankAcct.trim()};
     if (!v.payCash && !v.payCard && !v.payBank && !S.settings.payOnline) return toast('فعّل طريقة دفع وحدة على الأقل'); if (v.payBank && !v.bankHolder && !v.bankPhone && !v.bankAcct) return toast('اكتب بيانات الحساب البنكي'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
-  if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
+  if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'sales') { bindRange('invR', inv); const i = $('#invQ'); if (i) i.oninput = () => { inv.q = i.value; inv.page = 1; const pos = i.selectionStart; render(); const j = $('#invQ'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'reports') { bindRange('repR', rp); if ($('#repT')) $('#repT').onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { rp.type = b.dataset.rt; render(); } }; }
@@ -1386,7 +1405,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') earnPoints(o); return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
@@ -1402,7 +1421,7 @@ document.addEventListener('click', e => {
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
-    'inv-edit': () => invForm(d.id), 'inv-del': () => invDel(d.id),
+    'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => printInv(d.id),
     'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
     receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
     'edit-cancel': () => { const id = editing?.id; editing = null; cart = []; cartMeta = {coupon: null, gift: null}; go(id ? 'track-' + id : 'menu'); },

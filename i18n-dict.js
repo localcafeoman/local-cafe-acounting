@@ -1,5 +1,12 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+"تم تسليم الطلب": "Order delivered",
+"الرقم الضريبي": "VAT no.",
+"الرقم الضريبي (يظهر في الفاتورة)": "VAT number (shown on invoice)",
+"فاتورة ضريبية مبسطة": "Simplified tax invoice",
+"رقم الفاتورة": "Invoice no.",
+"ملغية": "Cancelled",
+"شكراً لزيارتكم ☕": "Thank you for visiting ☕",
 "آجل (غير مدفوعة)": "On credit (unpaid)",
 "آخر طلب": "Last order",
 "أرصدة هدايا لم تُستخدم (الآن)": "Unused gift balances (now)",
