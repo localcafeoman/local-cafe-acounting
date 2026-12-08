@@ -1,5 +1,11 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "حذف الهدية": "Delete gift",
+  "تم حذف الهدية": "Gift deleted",
+  "حذف الهدايا لصاحب الكافيه فقط": "Only the owner can delete gifts",
+  "الهدية مستخدمة، ما يمكن حذفها": "Gift already used, cannot delete",
+  "متأكد تبي تحذف الهدية": "Delete gift",
+  "تنحذف الهدية وطلبها نهائياً، وما يمكن التراجع.": "The gift and its order will be deleted permanently.",
   "تعديل الطلب": "Edit order",
 "أرفق موقعي من الخريطة": "Attach my location",
 "أنواع الطلب للزبائن": "Order types for customers",

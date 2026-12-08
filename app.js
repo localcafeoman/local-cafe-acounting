@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796766782';
+import {DICT} from './i18n-dict.js?v=1796767059';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -621,6 +621,17 @@ function giftEdit(gc) {
     };
   });
 }
+function giftDelete(gc) {
+  if (!isOwner()) return toast('حذف الهدايا لصاحب الكافيه فقط');
+  const g = S.gifts.find(x => x.code === gc);
+  if (g && giftUsed(g)) return toast('الهدية مستخدمة، ما يمكن حذفها');
+  sheet(`${sh('حذف الهدية')}<div class="sec"><p style="margin:0">متأكد تبي تحذف الهدية <b dir="ltr">${esc(gc)}</b>${g ? ` من <b>${esc(g.from)}</b> إلى <b>${esc(g.to)}</b>` : ''}؟ تنحذف الهدية وطلبها نهائياً، وما يمكن التراجع.</p><div class="row"><button class="btn sp" data-act="close">رجوع</button><button class="btn acc sp" id="gDelOk"><i data-lucide="trash-2"></i> حذف</button></div></div>`, el => {
+    $('#gDelOk', el).onclick = async () => { $('#gDelOk', el).disabled = true;
+      try { const o = await giftOrderOf(gc); const b = F.writeBatch(db); if (g) b.delete(F.doc(db, 'gifts', gc)); if (o) b.delete(F.doc(db, 'orders', o.id));
+        await b.commit(); S.rangeCache = {}; closeSheet(); toast('تم حذف الهدية'); render();
+      } catch (er) { $('#gDelOk', el).disabled = false; fail(er); } };
+  });
+}
 function giftRefund(gc) {
   if (!isOwner()) return toast('الاسترجاع لصاحب الكافيه فقط');
   const g = S.gifts.find(x => x.code === gc); if (!g) return toast('الهدية غير موجودة');
@@ -909,7 +920,7 @@ function orderCard(o) {
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   <div class="row">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri sp" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}
   ${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}
-  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
+  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}${o.giftFor && isOwner() ? `${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل"><i data-lucide="pencil"></i></button>` : ''}<button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
 }
 
 /* ---------- sales & daily close ---------- */
@@ -1341,7 +1352,7 @@ function vGifts() {
   return PH('الهدايا', 'بطاقات هدية رقمية تُرسل برابط على الواتساب', `<button class="btn pri" data-act="gift-staff"><i data-lucide="gift"></i> إصدار هدية</button>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="gift"></i> هدايا مباعة</span><span class="v">${omr(sold.reduce((a, g) => a + g.amount, 0))}<small>ر.ع</small></span><span class="small" style="color:#f6dcd9">${sold.length} بطاقة · تنحسب في المبيعات وقت الاستلام</span></div><div class="card kpi"><span class="l"><i data-lucide="hourglass"></i> رصيد غير مستخدم</span><span class="v">${omr(liab)}<small>ر.ع</small></span><span class="small mute">${act.length} بطاقة فعالة</span></div></div>
   <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button></div>
-  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
+  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
 }
 function giftStaff() {
   sheet(`${sh('إصدار بطاقة هدية')}<form id="gs" class="sec" novalidate><div class="grid2"><label class="f">من<input class="in" name="from" value="Local Cafe"></label><label class="f">إلى<input class="in" name="to" required></label></div>
@@ -1477,7 +1488,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
