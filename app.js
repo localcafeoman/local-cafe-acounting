@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796756164';
+import {DICT} from './i18n-dict.js?v=1796756898';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -41,8 +41,10 @@ function applyLang() {
 }
 function setLang(l) { LANG = l; try { localStorage.setItem('lc.lang', l); } catch (e) {} closeSheet(); lastH = ''; applyLang(); render(); }
 const langBtn = (cls = 'btn sm') => `<button class="${cls} langbtn" data-act="lang" data-notr aria-label="Language / اللغة">${LANG === 'en' ? 'عربي' : 'EN'}</button>`;
-const fmtTime = t => new Date(t).toLocaleTimeString(LOC(), {hour: 'numeric', minute: '2-digit'});
-const fmtDate = t => new Date(t).toLocaleDateString(LOC(), {day: 'numeric', month: 'short'});
+/* Times are always shown in Oman time, whatever the device's clock zone. */
+const TZ = 'Asia/Muscat';
+const fmtTime = t => new Date(t).toLocaleTimeString(LOC(), {hour: 'numeric', minute: '2-digit', timeZone: TZ});
+const fmtDate = t => new Date(t).toLocaleDateString(LOC(), {day: 'numeric', month: 'short', timeZone: TZ});
 const fmtDT = t => `${fmtDate(t)} · ${fmtTime(t)}`;
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return LANG === 'en' ? (m < 1 ? 'now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : fmtDate(t)) : m < 1 ? 'الآن' : m < 60 ? `قبل ${m} د` : m < 1440 ? `قبل ${Math.round(m / 60)} س` : fmtDate(t); };
 const phoneIntl = p => { p = String(p || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); if (p.length === 8) p = '968' + p; return p; };
@@ -822,15 +824,15 @@ function invForm(id) {
 /* After handing over an order: quick print / edit / delete for a few seconds. */
 function doneToast(o) {
   document.querySelector('.toast.act')?.remove(); const d = document.createElement('div'); d.className = 'toast act';
-  d.innerHTML = `<span>تم تسليم الطلب #${o.no}</span><button class="btn sm" data-act="inv-print" data-id="${o.id}"><i data-lucide="printer"></i> طباعة</button>${can('invedit') && !o.giftFor ? `<button class="btn sm icon" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}`;
-  document.body.appendChild(d); icons(); setTimeout(() => d.remove(), 9000);
+  d.innerHTML = `<span>تم تسليم الطلب #${o.no}</span><button class="btn sm" data-act="inv-print" data-id="${o.id}"><i data-lucide="printer"></i> طباعة</button>${can('invedit') && !o.giftFor ? `<button class="btn sm icon" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}<button class="btn sm icon x" data-act="toast-x" aria-label="إغلاق"><i data-lucide="x"></i></button>`;
+  document.body.appendChild(d); icons();
 }
 /* Prints an 80 mm receipt for one invoice. */
 function printInv(id) {
   const o = findOrder(id); if (!o) return; const st = S.settings; let pa = $('#printArea'); if (!pa) { pa = document.createElement('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
   const car = [o.car?.color, o.car?.type, o.car?.plate].filter(Boolean).join(' ');
   pa.innerHTML = `<div class="rcp"><img src="logo-green.png" alt=""><div class="c">${esc(st.name || 'Local Cafe')}</div>${st.vatNo ? `<div class="c small">الرقم الضريبي: ${esc(st.vatNo)}</div>` : ''}<div class="c"><b>فاتورة ضريبية مبسطة</b></div>
-  <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short'})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${car ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}
+  <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short', timeZone: TZ})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${car ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}
   <hr>${o.items.map(l => `<div class="rr"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<small> (${esc(l.opts)})</small>` : ''}</span><span>${omr(l.qty * l.price)}</span></div>`).join('')}<hr>
   <div class="rr"><span>المجموع</span><span>${omr(o.sub)}</span></div>${o.disc ? `<div class="rr"><span>الخصم${o.coupon ? ' ' + esc(o.coupon) : ''}</span><span>-${omr(o.disc)}</span></div>` : ''}${o.giftUse ? `<div class="rr"><span>رصيد هدية</span><span>-${omr(o.giftUse)}</span></div>` : ''}
   <div class="rr"><span>منها ضريبة ${esc(st.vat)}%</span><span>${omr(o.vat)}</span></div><div class="rr big"><span>الإجمالي</span><b>${omr(o.total)} ر.ع</b></div><div class="rr"><span>طريقة الدفع</span><span>${PAY[o.pay] || ''}</span></div>${o.status === 'cancelled' ? '<div class="c"><b>ملغية</b></div>' : ''}
@@ -867,7 +869,7 @@ function orderCard(o) {
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
   const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : 'روح للسيارة، استلم المبلغ، وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
     : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية · مدفوع ✓</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ر.ع)` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ر.ع` : ' شي'}</small></span></div>` : '';
-  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small">${ago(o.at)}</span></div>
+  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</span></div>
   ${o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
@@ -1017,7 +1019,7 @@ function repCSV() { if (!repRows.length) return toast('لا توجد بيانا�
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = `local-report-${rp.type}-${rp.from || 'all'}_${rp.to}.csv`; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {} }
 
 function exportCSV() {
-  const rows = [['رقم', 'التاريخ', 'العميل', 'الهاتف', 'الأصناف', 'الدفع', 'الخصم', 'الضريبة', 'الإجمالي', 'الحالة']].concat((rangeOrders(inv.from, inv.to) || []).slice().sort((a, b) => a.at - b.at).map(o => [o.no, new Date(o.at).toLocaleString('en-GB'), o.name, o.phone, o.items.map(l => l.qty + 'x ' + l.name).join(' + '), PAY[o.pay], omr(o.disc), omr(o.vat), omr(o.total), STATUS[o.status][0]]));
+  const rows = [['رقم', 'التاريخ', 'العميل', 'الهاتف', 'الأصناف', 'الدفع', 'الخصم', 'الضريبة', 'الإجمالي', 'الحالة']].concat((rangeOrders(inv.from, inv.to) || []).slice().sort((a, b) => a.at - b.at).map(o => [o.no, new Date(o.at).toLocaleString('en-GB', {timeZone: TZ}), o.name, o.phone, o.items.map(l => l.qty + 'x ' + l.name).join(' + '), PAY[o.pay], omr(o.disc), omr(o.vat), omr(o.total), STATUS[o.status][0]]));
   const csv = '﻿' + rows.map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(',')).join('\n');
   try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = `local-sales-${inv.from || 'all'}_${inv.to}.csv`; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {}
   copy(csv);
@@ -1421,7 +1423,7 @@ document.addEventListener('click', e => {
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
-    'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => printInv(d.id),
+    'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
     'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
     receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
     'edit-cancel': () => { const id = editing?.id; editing = null; cart = []; cartMeta = {coupon: null, gift: null}; go(id ? 'track-' + id : 'menu'); },
