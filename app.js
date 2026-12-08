@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796766124';
+import {DICT} from './i18n-dict.js?v=1796766782';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -830,7 +830,7 @@ function invForm(id) {
   const o = findOrder(id); if (!o) return;
   let lines = o.items.map(l => ({...l})); let disc = o.disc || 0;
   const calc = () => { const sub = lines.reduce((a, l) => a + l.qty * l.price, 0); const d = Math.min(disc, sub); const after = sub - d; const gu = Math.min(o.giftUse || 0, after); const vr = (S.settings.vat ?? 5) / 100; return {sub: +sub.toFixed(3), disc: +d.toFixed(3), giftUse: +gu.toFixed(3), total: +(after - gu).toFixed(3), vat: +(after - after / (1 + vr)).toFixed(3)}; };
-  const body = () => { const t = calc(); return `${sh('تعديل فاتورة ' + o.no)}<form id="invf" class="sec" novalidate>
+  const body = () => { const t = calc(); return `${sh((['delivered', 'cancelled'].includes(o.status) ? 'تعديل فاتورة ' : 'تعديل الطلب ') + o.no)}<form id="invf" class="sec" novalidate>
   <div class="lines">${lines.map((l, i) => `<div class="line"><div class="sp"><b>${esc(l.name)}</b>${l.opts ? `<div class="mute small">${esc(l.opts)}</div>` : ''}</div><input class="in" style="width:84px" inputmode="decimal" dir="ltr" data-lp="${i}" value="${omr(l.price)}" aria-label="السعر"><span class="qty"><button type="button" class="btn" data-lq="${i}" data-d="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${l.qty}</b><button type="button" class="btn" data-lq="${i}" data-d="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span></div>`).join('') || '<div class="empty">لا أصناف</div>'}</div>
   <label class="f">إضافة صنف<select class="in" id="invAdd"><option value="">اختر صنف…</option>${S.products.map(p => `<option value="${p.id}">${esc(p.name)} · ${omr(p.price)}</option>`).join('')}</select></label>
   <div class="grid2"><label class="f">رقم الهاتف<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(o.phone || '')}"></label><label class="f">طريقة الدفع<select class="in" name="pay">${['cash', 'card', 'bank', 'online', 'atcar'].concat(o.pay === 'gift' ? ['gift'] : []).map(k => `<option value="${k}" ${o.pay === k ? 'selected' : ''}>${PAY[k]}</option>`).join('')}</select></label></div>
@@ -909,7 +909,7 @@ function orderCard(o) {
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   <div class="row">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri sp" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}
   ${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}
-  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) && can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
+  ${o.status === 'new' ? `<button class="btn icon ghost" data-st="${o.id}" data-to="cancelled" aria-label="إلغاء"><i data-lucide="x"></i></button>` : ''}${['delivered', 'cancelled'].includes(o.status) ? `<span class="sp"></span><button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
 }
 
 /* ---------- sales & daily close ---------- */

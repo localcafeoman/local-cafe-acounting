@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "تعديل الطلب": "Edit order",
 "أرفق موقعي من الخريطة": "Attach my location",
 "أنواع الطلب للزبائن": "Order types for customers",
 "اضغط للتحديث)": "tap to update)",
