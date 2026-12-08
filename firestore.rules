@@ -80,7 +80,7 @@ service cloud.firestore {
           && (!('receipt' in request.resource.data) || (request.resource.data.receipt is string && request.resource.data.receipt.size() < 700000))
           && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
           && request.resource.data.note is string && request.resource.data.note.size() <= 200);
-      allow delete: if false;
+      allow delete: if can('invedit');
     }
 
     // Coupons: anyone can check one code; each order may add one use.

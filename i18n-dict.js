@@ -1,5 +1,18 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+"؟ الحذف نهائي وما يمكن التراجع عنه": "? Deleting is permanent and can't be undone",
+"اختر صنف…": "Choose an item…",
+"الخصم (ر.ع)": "Discount (OMR)",
+"الفاتورة لازم فيها صنف واحد على الأقل": "The invoice needs at least one item",
+"بمبلغ": "for",
+"تعديل فاتورة": "Edit invoice",
+"تعديل وحذف الفواتير": "Edit and delete invoices",
+"تم تعديل الفاتورة": "Invoice updated",
+"تم حذف الفاتورة": "Invoice deleted",
+"حذف فاتورة": "Delete invoice",
+"رقم الهاتف": "Phone number",
+"متأكد تبي تحذف الفاتورة رقم": "Are you sure you want to delete invoice no.",
+"نعم، احذف": "Yes, delete",
 "احفظ التعديل": "Save changes",
 "أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»": "Add or remove items, then tap «Save changes»",
 "أضف أصناف ثانية": "Add more items",

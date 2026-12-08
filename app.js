@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796753096';
+import {DICT} from './i18n-dict.js?v=1796753550';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -55,6 +55,8 @@ const PERMS = [
   ['sales', 'المبيعات', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['finance', 'المالية', 'landmark'], ['customers', 'العملاء', 'users'],
   ['products', 'الأصناف والأقسام', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
   ['staff', 'الموظفين والصلاحيات', 'user-cog'], ['settings', 'الإعدادات', 'settings']];
+/* Permissions that are not pages. */
+const XPERMS = [['invedit', 'تعديل وحذف الفواتير']]; const ALLP = [...PERMS, ...XPERMS];
 /* Sidebar groups: a section with its sub pages (route or action). */
 const SUB = {
   sales: [['sales', 'فواتير المبيعات', 'file-text']],
@@ -67,7 +69,7 @@ const subOk = x => x[0][0] === '!' || can(ROUTE_PERM[x[0]] || x[0]);
 const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
 const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
 const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير', barista: 'باريستا'};
-const ROLE_PERMS = {owner: PERMS.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
+const ROLE_PERMS = {owner: ALLP.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
 const STATUS = {new: ['جديد', 'm'], preparing: ['قيد التحضير', 'w'], ready: ['جاهز', 'ok'], delivered: ['تم التسليم', 'g'], cancelled: ['ملغي', 'g']};
 const PAY = {online: 'ثواني (أونلاين)', atcar: 'عند الاستلام', cash: 'نقدي', card: 'شبكة', bank: 'تحويل بنكي', gift: 'هدية'};
 const CPAY = {cash: 'نقدي عند الاستلام', card: 'شبكة عند الاستلام', bank: 'تحويل بنكي', online: 'أونلاين (ثواني)'};
@@ -395,7 +397,7 @@ function heroCup() {
   <path d="M150 208c-38-20-48-50-30-64 10-8 22-5 30 5 8-10 20-13 30-5 18 14 8 44-30 64z" fill="#f8efe2"/><ellipse cx="150" cy="118" rx="25" ry="13" fill="#f8efe2"/><ellipse cx="150" cy="98" rx="16" ry="8" fill="#f8efe2"/><ellipse cx="150" cy="84" rx="9" ry="5" fill="#f8efe2"/><path d="M150 78v128" stroke="#c08a60" stroke-width="3"/>
   ${[[40, 250, 20], [70, 274, -30], [262, 40, 50], [30, 60, -10]].map(([x, y, r]) => `<g transform="rotate(${r} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="13" ry="9" fill="#4a2a14"/><path d="M${x - 10} ${y}q10 -4 20 0" stroke="#2a170b" stroke-width="2" fill="none"/></g>`).join('')}</svg>`;
 }
-function syncCats() { if (!$('.cats')) return; let cur = null; document.querySelectorAll('.msec').forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s.dataset.sec; }); if (!cur) cur = document.querySelector('.msec')?.dataset.sec; document.querySelectorAll('.chip[data-cat]').forEach(c => { const on = c.dataset.cat === cur; if (on !== c.classList.contains('on')) { c.classList.toggle('on', on); if (on) c.scrollIntoView({inline: 'center', block: 'nearest', behavior: 'smooth'}); } }); }
+function syncCats() { if (!$('.cats')) return; let cur = null; document.querySelectorAll('.msec').forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s.dataset.sec; }); if (!cur) cur = document.querySelector('.msec')?.dataset.sec; document.querySelectorAll('.chip[data-cat]').forEach(c => { const on = c.dataset.cat === cur; if (on !== c.classList.contains('on')) { c.classList.toggle('on', on); if (on) { const sc = c.parentElement, cr = c.getBoundingClientRect(), sr = sc.getBoundingClientRect(); sc.scrollBy({left: (cr.left + cr.width / 2) - (sr.left + sr.width / 2), behavior: 'smooth'}); } } }); }
 addEventListener('scroll', () => { if ($('.cats')) syncCats(); }, {passive: true});
 
 function itemSheet(pid) {
@@ -787,7 +789,38 @@ function drawChart() {
 }
 function ordersTable(list) {
   if (!list.length) return '<div class="empty">لا توجد طلبات</div>';
-  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${esc(o.name || 'زبون')}${o.giftFor ? ' <span class="pill m"><i data-lucide="gift"></i> بيع هدية</span>' : o.gift ? ' <span class="pill m"><i data-lucide="gift"></i> مدفوع بهدية</span>' : ''}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${o.refunded ? 'm' : STATUS[o.status][1]}">${o.refunded ? 'مسترجع' : STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td><td class="n">${o.giftFor && isOwner() && o.status !== 'cancelled' && !giftUsed(S.gifts.find(x => x.code === o.giftFor) || {}) ? `<button class="btn sm" data-act="gift-refund" data-code="${esc(o.giftFor)}"><i data-lucide="undo-2"></i> استرجاع</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<div class="scroll"><table class="tbl stack"><thead><tr><th>#</th><th>العميل</th><th>الوقت</th><th>الدفع</th><th>الحالة</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(o => `<tr><td><b class="num">${o.no}</b></td><td>${o.name ? esc(o.name) : o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : 'زبون'}${o.giftFor ? ' <span class="pill m"><i data-lucide="gift"></i> بيع هدية</span>' : o.gift ? ' <span class="pill m"><i data-lucide="gift"></i> مدفوع بهدية</span>' : ''}</td><td class="mute">${fmtDT(o.at)}</td><td>${PAY[o.pay] || ''}</td><td><span class="pill ${o.refunded ? 'm' : STATUS[o.status][1]}">${o.refunded ? 'مسترجع' : STATUS[o.status][0]}</span></td><td class="n">${money(o.total)}</td><td class="n">${o.giftFor && isOwner() && o.status !== 'cancelled' && !giftUsed(S.gifts.find(x => x.code === o.giftFor) || {}) ? `<button class="btn sm" data-act="gift-refund" data-code="${esc(o.giftFor)}"><i data-lucide="undo-2"></i> استرجاع</button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn sm icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- edit / delete a sales invoice ---------- */
+function invForm(id) {
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  let lines = o.items.map(l => ({...l})); let disc = o.disc || 0;
+  const calc = () => { const sub = lines.reduce((a, l) => a + l.qty * l.price, 0); const d = Math.min(disc, sub); const after = sub - d; const gu = Math.min(o.giftUse || 0, after); const vr = (S.settings.vat ?? 5) / 100; return {sub: +sub.toFixed(3), disc: +d.toFixed(3), giftUse: +gu.toFixed(3), total: +(after - gu).toFixed(3), vat: +(after - after / (1 + vr)).toFixed(3)}; };
+  const body = () => { const t = calc(); return `${sh('تعديل فاتورة ' + o.no)}<form id="invf" class="sec" novalidate>
+  <div class="lines">${lines.map((l, i) => `<div class="line"><div class="sp"><b>${esc(l.name)}</b>${l.opts ? `<div class="mute small">${esc(l.opts)}</div>` : ''}</div><input class="in" style="width:84px" inputmode="decimal" dir="ltr" data-lp="${i}" value="${omr(l.price)}" aria-label="السعر"><span class="qty"><button type="button" class="btn" data-lq="${i}" data-d="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${l.qty}</b><button type="button" class="btn" data-lq="${i}" data-d="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span></div>`).join('') || '<div class="empty">لا أصناف</div>'}</div>
+  <label class="f">إضافة صنف<select class="in" id="invAdd"><option value="">اختر صنف…</option>${S.products.map(p => `<option value="${p.id}">${esc(p.name)} · ${omr(p.price)}</option>`).join('')}</select></label>
+  <div class="grid2"><label class="f">رقم الهاتف<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(o.phone || '')}"></label><label class="f">طريقة الدفع<select class="in" name="pay">${['cash', 'card', 'bank', 'online', 'atcar'].concat(o.pay === 'gift' ? ['gift'] : []).map(k => `<option value="${k}" ${o.pay === k ? 'selected' : ''}>${PAY[k]}</option>`).join('')}</select></label></div>
+  <div class="grid2"><label class="f">الخصم (ر.ع)<input class="in" name="disc" inputmode="decimal" dir="ltr" value="${omr(disc)}"></label><label class="f">ملاحظة<input class="in" name="note" value="${esc(o.note || '')}"></label></div>
+  <div class="tot"><div><span>المجموع</span>${money(t.sub)}</div>${t.disc ? `<div><span>الخصم</span>-${omr(t.disc)}</div>` : ''}${t.giftUse ? `<div><span>مدفوع بهدية</span>-${omr(t.giftUse)}</div>` : ''}<div class="g"><span>الإجمالي</span>${money(t.total)}</div></div>
+  <button class="btn pri block"><i data-lucide="check"></i> حفظ التعديل</button></form>`; };
+  sheet(body(), el => {
+    const keep = () => { const f = $('#invf', el); return {phone: f.phone.value, pay: f.pay.value, note: f.note.value}; };
+    const redraw = () => { const k = keep(); el.innerHTML = body(); const f = $('#invf', el); f.phone.value = k.phone; f.pay.value = k.pay; f.note.value = k.note; icons(); bind(); };
+    const bind = () => { const f = $('#invf', el);
+      f.onclick = e => { const b = e.target.closest('[data-lq]'); if (!b) return; const l = lines[+b.dataset.lq]; l.qty += +b.dataset.d; if (l.qty <= 0) lines.splice(+b.dataset.lq, 1); redraw(); };
+      f.onchange = e => { if (e.target.dataset.lp != null) { lines[+e.target.dataset.lp].price = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.name === 'disc') { disc = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.id === 'invAdd' && e.target.value) { const p = S.products.find(x => x.id === e.target.value); const sel = defSel(p); const key = p.id + '|' + JSON.stringify(sel); const l = lines.find(x => (x.pid + '|' + JSON.stringify(x.sel || {})) === key); if (l) l.qty++; else lines.push({pid: p.id, name: p.name, opts: optLabel(sel), sel: strip(sel), price: +priceWith(p, sel).toFixed(3), cost: p.cost || 0, qty: 1}); redraw(); } };
+      f.onsubmit = async e => { e.preventDefault(); if (!lines.length) return toast('الفاتورة لازم فيها صنف واحد على الأقل'); const k = keep(); const t = calc();
+        try { await F.updateDoc(F.doc(db, 'orders', id), {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}); closeSheet(); toast('تم تعديل الفاتورة'); } catch (er) { fail(er); } };
+    };
+    bind();
+  });
+}
+function invDel(id) {
+  const o = S.orders.find(x => x.id === id); if (!o) return;
+  sheet(`${sh('حذف فاتورة ' + o.no)}<div class="sec"><p style="margin:0">متأكد تبي تحذف الفاتورة رقم <b>${o.no}</b> بمبلغ <b>${omr(o.total)} ر.ع</b>؟ الحذف نهائي وما يمكن التراجع عنه.</p><div class="row"><button class="btn sp" data-close>إلغاء</button><button class="btn acc sp" id="invDelOk"><i data-lucide="trash-2"></i> نعم، احذف</button></div></div>`, el => {
+    $('#invDelOk', el).onclick = async () => { try { await F.deleteDoc(F.doc(db, 'orders', id)); closeSheet(); toast('تم حذف الفاتورة'); } catch (er) { fail(er); } };
+  });
 }
 
 /* ---------- orders board ---------- */
@@ -816,7 +849,7 @@ function orderCard(o) {
   ${o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
-  <div class="row small mute"><i data-lucide="user"></i>${esc(o.name || 'زبون')} ${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
+  <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   <div class="row">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri sp" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}
   ${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}
@@ -1165,7 +1198,7 @@ function giftStaff() {
 function vStaff() {
   return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>`) +
   `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div><button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></div>
-  <div class="row" style="gap:6px">${PERMS.filter(p => e.perms.includes(p[0])).map(p => `<span class="pill g">${p[1]}</span>`).join('')}</div>${sold ? `<div class="small mute">${sold} طلب كاشير اليوم</div>` : ''}</article>`; }).join('')}</div>`;
+  <div class="row" style="gap:6px">${ALLP.filter(p => e.perms.includes(p[0])).map(p => `<span class="pill g">${p[1]}</span>`).join('')}</div>${sold ? `<div class="small mute">${sold} طلب كاشير اليوم</div>` : ''}</article>`; }).join('')}</div>`;
 }
 async function createStaffUser(email, pass) {
   const a2 = F.initializeApp(firebaseConfig, 'add' + Date.now()); const au2 = F.getAuth(a2);
@@ -1177,13 +1210,13 @@ function empForm(id) {
   sheet(`${sh(id ? 'تعديل موظف' : 'موظف جديد')}<form id="ef" class="sec" novalidate><div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(e.name)}" required></label><label class="f">الجوال<input class="in" name="phone" dir="ltr" value="${esc(e.phone)}"></label></div>
   <div class="grid2"><label class="f">الإيميل (للدخول)<input class="in" name="email" type="email" dir="ltr" value="${esc(e.email)}" ${id ? 'readonly' : ''}></label>${id ? `<div class="f" style="align-self:end"><button type="button" class="btn block" id="resetPw"><i data-lucide="key-round"></i> إرسال رابط تغيير كلمة المرور</button></div>` : '<label class="f">كلمة المرور (6 أحرف أو أكثر)<input class="in" name="pass" type="text" dir="ltr" autocomplete="off"></label>'}</div>
   <label class="f">الدور<select class="in" name="role" id="roleSel">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === e.role ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-  <h3>الصلاحيات</h3><div class="perm" id="perms">${PERMS.map(([k, n]) => `<label class="chk"><input type="checkbox" name="p_${k}" ${e.perms.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
+  <h3>الصلاحيات</h3><div class="perm" id="perms">${ALLP.map(([k, n]) => `<label class="chk"><input type="checkbox" name="p_${k}" ${e.perms.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
   <label class="chk"><input type="checkbox" name="active" ${e.active ? 'checked' : ''}> الحساب فعّال</label><button class="btn pri block">حفظ</button></form>`, el => {
-    $('#roleSel', el).onchange = ev => { const ps = ROLE_PERMS[ev.target.value]; PERMS.forEach(([k]) => { $(`[name=p_${k}]`, el).checked = ps.includes(k); }); };
+    $('#roleSel', el).onchange = ev => { const ps = ROLE_PERMS[ev.target.value]; ALLP.forEach(([k]) => { $(`[name=p_${k}]`, el).checked = ps.includes(k); }); };
     const rp = $('#resetPw', el); if (rp) rp.onclick = () => F.sendPasswordResetEmail(auth, e.email).then(() => toast('أرسلنا الرابط على إيميل الموظف')).catch(fail);
     $('#ef', el).onsubmit = async ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(ev.target)); const btn = $('#ef button.pri', el);
       if (!d.name.trim()) return toast('اكتب الاسم');
-      const perms = PERMS.map(p => p[0]).filter(k => d['p_' + k]);
+      const perms = ALLP.map(p => p[0]).filter(k => d['p_' + k]);
       if (e.id === me.id && (!perms.includes('staff') || !d.active)) return toast('لا تقدر تشيل صلاحية الموظفين عن نفسك أو توقف حسابك');
       const rec = {name: d.name.trim(), phone: d.phone.trim(), role: d.role, perms, active: !!d.active};
       btn.disabled = true;
@@ -1263,6 +1296,7 @@ document.addEventListener('click', e => {
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
+    'inv-edit': () => invForm(d.id), 'inv-del': () => invDel(d.id),
     'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
     receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
     'edit-cancel': () => { const id = editing?.id; editing = null; cart = []; cartMeta = {coupon: null, gift: null}; go(id ? 'track-' + id : 'menu'); },
