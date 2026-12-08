@@ -12,9 +12,20 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<meta name="fb-project" content="local-cafe-39e3a">
+<script>
+/* Start reading the menu straight away (before the app code downloads) so customers see it fast. */
+(function () {
+  var h = location.hash; if (!/^#(menu|track-|gift-|coupon-)/.test(h)) return;
+  var id = document.querySelector('meta[name=fb-project]').content;
+  var b = 'https://firestore.googleapis.com/v1/projects/' + id + '/databases/(default)/documents/';
+  var g = function (u) { return fetch(b + u).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
+  window.__menuP = Promise.all([g('products?pageSize=300'), g('cats?pageSize=100'), g('settings/main')]);
+})();
+</script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796757633">
-<link rel="modulepreload" href="i18n-dict.js?v=1796757633">
+<link rel="modulepreload" href="app.js?v=1796763745">
+<link rel="modulepreload" href="i18n-dict.js?v=1796763745">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -351,7 +362,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-white.png" alt="Local" style="width:180px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796757633"></script>
-<script type="module" src="app.js?v=1796757633"></script>
+<script src="icons.js?v=1796763745"></script>
+<script type="module" src="app.js?v=1796763745"></script>
 </body>
 </html>

@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796757633';
+import {DICT} from './i18n-dict.js?v=1796763745';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -106,7 +106,9 @@ const CAR_COLORS = [['أبيض', '#f7f7f5'], ['أسود', '#151515'], ['فضي',
 const fbApp = F.initializeApp(firebaseConfig);
 const auth = F.getAuth(fbApp);
 let db;
-try { db = F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
+/* Customers (menu links) use a light in-memory cache: opening the phone's database first was slowing the menu. Staff keep the offline cache. */
+const CUST = /^#(menu|track-|gift-|coupon-)/.test(location.hash);
+try { db = CUST ? F.initializeFirestore(fbApp, {}) : F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
 if (firebaseConfig.emulator) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة توصلك لين سيارتك', vat: 5, msgNew: 'هلا {name} 👋 استلمنا طلبك رقم {no} من لوكال كافيه وجاري تحضيره ☕', msgReady: 'طلبك رقم {no} جاهز وفي الطريق لسيارتك ({car}) 🚗', loyalty: 6, payOnline: false, best: []};
 let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}, rangeCache: {}};
@@ -125,12 +127,26 @@ const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(
 const MENU_KEY = 'lc.menu.v1';
 try { const m = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); if (m && m.products?.length) { S.settings = {...DEF_SETTINGS, ...m.settings}; S.cats = m.cats; S.products = m.products; ready.menu = true; } } catch (e) {}
 let mcT = 0; const saveMenu = () => { trRe = null; clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
+let liveMenu = false;
 const LP_DEF = {on: true, rate: 10, redeemPts: 100, redeemVal: 1};
 let LP = {...LP_DEF};
 F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { LP = {...LP_DEF, ...(d.data() || {})}; soon(); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
-F.onSnapshot(F.collection(db, 'products'), snap => { S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; saveMenu(); soon(); }, () => { ready.menu = true; soon(); });
+F.onSnapshot(F.collection(db, 'products'), snap => { if (snap.metadata.fromCache && !snap.docs.length) return; liveMenu = liveMenu || !snap.metadata.fromCache; S.products = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); ready.menu = true; saveMenu(); soon(); }, () => { ready.menu = true; soon(); });
+/* Fast first open: the page already asked Firestore for the menu over plain HTTPS; use it until the live listeners answer. */
+const restVal = v => { if (!v) return null; if ('stringValue' in v) return v.stringValue; if ('integerValue' in v) return Number(v.integerValue); if ('doubleValue' in v) return v.doubleValue; if ('booleanValue' in v) return v.booleanValue; if ('nullValue' in v) return null; if ('timestampValue' in v) return v.timestampValue; if ('arrayValue' in v) return (v.arrayValue.values || []).map(restVal); if ('mapValue' in v) return restObj(v.mapValue.fields); return null; };
+const restObj = f => { const o = {}; for (const k in (f || {})) o[k] = restVal(f[k]); return o; };
+const restDoc = d => ({...restObj(d.fields), id: d.name.split('/').pop()});
+const byOrd = (a, b) => (a.ord ?? 0) - (b.ord ?? 0);
+if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m]) => {
+  if (liveMenu) return;
+  if (!p || !p.documents) return;
+  S.products = p.documents.map(restDoc).sort(byOrd);
+  if (c && c.documents) S.cats = c.documents.map(restDoc).sort(byOrd);
+  if (m && m.fields) S.settings = {...DEF_SETTINGS, ...restObj(m.fields)};
+  ready.menu = true; saveMenu(); soon();
+}).catch(() => {});
 F.getDoc(F.doc(db, 'meta', 'setup')).then(d => { ready.setup = d.exists(); soon(); }).catch(() => { ready.setup = true; soon(); });
 
 /* staff data, opened after login according to permissions */
