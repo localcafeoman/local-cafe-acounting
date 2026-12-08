@@ -65,7 +65,7 @@ service cloud.firestore {
     }
     match /orders/{id} {
       allow get: if true;
-      allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos');
+      allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos') || can('reports');
       allow create: if validOrder(request.resource.data) && (
           (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift'] && request.resource.data.paid == false && request.resource.data.staffId == '')
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
@@ -94,7 +94,7 @@ service cloud.firestore {
     // Gift cards: anyone with the code can see it; staff issue and redeem.
     match /gifts/{code} {
       allow get: if true;
-      allow list: if can('gifts') || can('dashboard');
+      allow list: if can('gifts') || can('dashboard') || can('reports');
       allow delete: if can('gifts');
       // Staff issue active cards; a customer may only request a card that waits for payment.
       allow create: if can('gifts') || (
@@ -113,11 +113,11 @@ service cloud.firestore {
     // Back office.
     // Finance: cash boxes and bank accounts, and their movements (daily close and purchase invoices post here too).
     match /accounts/{id} {
-      allow read: if can('finance') || can('sales') || can('purchases');
+      allow read: if can('finance') || can('sales') || can('purchases') || can('reports');
       allow write: if can('finance');
     }
     match /txns/{id} {
-      allow read: if can('finance') || can('sales') || can('purchases');
+      allow read: if can('finance') || can('sales') || can('purchases') || can('reports');
       allow create, update: if can('finance') || can('sales') || can('purchases');
       allow delete: if can('finance') || can('purchases');
     }
@@ -125,21 +125,23 @@ service cloud.firestore {
       allow read, write: if can('purchases');
     }
     match /purchases/{id} {
-      allow read: if can('purchases') || can('dashboard');
+      allow read: if can('purchases') || can('dashboard') || can('reports');
       allow write: if can('purchases');
     }
     match /customers/{id} {
       allow read, write: if can('customers');
+      allow read: if can('reports');
       // Staff who hand over an order add the customer's loyalty points.
       allow create, update: if can('orders') || can('pos');
     }
     // Loyalty points history.
     match /plog/{id} {
-      allow read: if can('customers');
+      allow read: if can('customers') || can('reports');
       allow create: if can('customers') || can('orders') || can('pos');
     }
     match /closes/{id} {
       allow read, write: if can('sales');
+      allow read: if can('reports');
     }
   }
 }
