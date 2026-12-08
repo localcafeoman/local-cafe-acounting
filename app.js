@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796767327';
+import {DICT} from './i18n-dict.js?v=1796767643';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -464,15 +464,14 @@ function checkout() {
   <form id="ckf" class="sec" novalidate>
    <h3><i data-lucide="user"></i> بياناتك</h3>
    ${editing ? `<div class="pill w" style="white-space:normal"><i data-lucide="pencil"></i> تعدّل طلبك رقم ${editing.no}</div>` : ''}
-   ${posMode ? `<div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(ck.name)}" autocomplete="name"></label>
-   <label class="f">رقم الواتساب<input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>` : `<label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="9XXXXXXX" required></label>`}
+   ${posMode ? `<label class="f">رقم الواتساب<input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label>` : `<label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="9XXXXXXX" required></label>`}
    ${posMode ? '' : `<h3 style="margin-top:6px"><i data-lucide="list-checks"></i> نوع الطلب <b class="req">*</b></h3><div class="payopts" id="otSeg">${oTypes().map(k => `<button type="button" class="payopt ${curType() === k ? 'on' : ''}" data-ot2="${k}"><span class="box">${curType() === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${OTYPE[k][1]}"></i><span class="sp">${OTYPE[k][0]}</span></button>`).join('')}</div>`}
    ${!posMode && curType() === 'table' ? `<label class="f"><span>رقم الطاولة <b class="req">*</b></span><input class="in" name="table" value="${esc(ck.table)}" inputmode="numeric" dir="ltr" placeholder="مثال: 5"></label>` : ''}
    ${!posMode && curType() === 'delivery' ? `<label class="f"><span>عنوان التوصيل <b class="req">*</b></span><textarea class="in" name="addr" rows="2" placeholder="المنطقة، الشارع، رقم البيت أو أقرب معلم">${esc(ck.addr)}</textarea></label><button type="button" class="btn block" data-act="my-loc"><i data-lucide="map-pin"></i> ${ck.loc ? 'تم إرفاق موقعك ✓ (اضغط للتحديث)' : 'أرفق موقعي من الخريطة'}</button>` : ''}
    ${posMode || curType() === 'car' ? `<h3 style="margin-top:6px"><i data-lucide="car"></i> ${cartMeta.gift ? 'سيارتك (اختياري، لو بتنتظر في السيارة)' : 'سيارتك (نوصل الطلب لك)'}</h3>
    <div class="colors" role="radiogroup" aria-label="لون السيارة">${CAR_COLORS.map(([n, c]) => `<button type="button" class="sw ${ck.color === n ? 'on' : ''}" style="background:${c}" data-color="${n}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
    <div class="grid2"><label class="f"><span>نوع السيارة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="type" value="${esc(ck.type)}" placeholder="مثال: لاندكروزر"></label>
-   <label class="f"><span>رقم اللوحة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>` : ''}
+   <label class="f"><span>رقم اللوحة ${carReq() || posMode ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>` : ''}
    <label class="f">ملاحظة للطلب<input class="in" name="note" value="${esc(ck.note)}" placeholder="بدون سكر، حليب شوفان..."></label>
    ${editing ? '' : `<h3 style="margin-top:6px"><i data-lucide="ticket-percent"></i> كوبون أو كود هدية</h3>
    <div class="row" style="flex-wrap:nowrap"><input class="in" name="code" value="${esc(cartMeta.coupon?.code || cartMeta.gift?.code || '')}" dir="ltr" placeholder="LOCAL10"><button type="button" class="btn" data-act="apply-code">تطبيق</button></div>`}
@@ -499,8 +498,9 @@ async function applyCode() {
 let placing = false;
 async function placeOrder() {
   if (placing) return;
+  const bad = (n, m) => { const i = $(`#ckf [name=${n}]`); if (i) { i.classList.add('bad'); i.focus(); i.addEventListener('input', () => i.classList.remove('bad'), {once: true}); } toast(m); };
+  if (posMode && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
   if (!posMode) {
-    const bad = (n, m) => { const i = $(`#ckf [name=${n}]`); if (i) { i.classList.add('bad'); i.focus(); i.addEventListener('input', () => i.classList.remove('bad'), {once: true}); } toast(m); };
     if (phoneIntl(ck.phone).length < 11) return bad('phone', ck.phone.trim() ? 'الرجاء إدخال رقم واتساب صحيح' : 'الرجاء إدخال رقم الواتساب');
     if (!curType()) { toast('الرجاء اختيار نوع الطلب'); $('#otSeg')?.scrollIntoView({block: 'center'}); return; }
     if (curType() === 'table' && !ck.table.trim()) return bad('table', 'الرجاء إدخال رقم الطاولة');
