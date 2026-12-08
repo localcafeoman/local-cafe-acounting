@@ -13,8 +13,8 @@
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796669587">
-<link rel="modulepreload" href="i18n-dict.js?v=1796669587">
+<link rel="modulepreload" href="app.js?v=1796698802">
+<link rel="modulepreload" href="i18n-dict.js?v=1796698802">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -234,6 +234,12 @@ textarea.in{min-height:80px;resize:vertical}
 .shell.drawer .dscrim{display:block;position:fixed;inset:0;z-index:110;background:rgb(20 24 14/.5)}}
 @keyframes dIn{from{transform:translateX(30%);opacity:.4}}[dir=ltr] .shell.drawer .side{animation-name:dInL}@keyframes dInL{from{transform:translateX(-30%);opacity:.4}}
 .mphotos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.mphotos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.pays{display:grid;gap:4px;font-size:14px;color:var(--mute)}.pays span{display:flex;justify-content:space-between;gap:8px}.pays b{color:var(--ink);font-size:16px}
+.clist{display:none}
+@media(max-width:600px){.clist{display:grid;gap:10px}.clist+.ctable{display:none}}
+.ccard{padding:14px;display:grid;gap:12px}.ccard .avatar{background:var(--green);font-size:17px}.ccard b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(70px,1fr));gap:6px}
+.cstats span{display:grid;gap:2px;padding:8px 10px;border-radius:12px;background:var(--paper2)}.cstats small{color:var(--mute);font-size:12px}.cstats b{font-size:15px}.cstats .okc{color:var(--ok)}
 .po-line{margin-bottom:8px}.acc-card .avatar svg{width:18px;height:18px}
 .nav .badge{margin-inline-start:auto;background:var(--maroon);color:#fff;border-radius:99px;font-size:12px;min-width:22px;height:22px;display:grid;place-items:center;padding:0 6px}
 .side .me{margin-top:auto;display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:rgb(255 255 255/.06)}
@@ -327,7 +333,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-white.png" alt="Local" style="width:180px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796669587"></script>
-<script type="module" src="app.js?v=1796669587"></script>
+<script src="icons.js?v=1796698802"></script>
+<script type="module" src="app.js?v=1796698802"></script>
 </body>
 </html>
