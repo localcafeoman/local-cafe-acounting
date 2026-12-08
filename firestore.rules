@@ -50,7 +50,8 @@ service cloud.firestore {
     // Orders.
     function okNum(x) { return x is number && x >= 0 && x < 1000; }
     function validOrder(d) {
-      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor'])
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt'])
+        && (!('receipt' in d) || (d.receipt is string && d.receipt.size() < 700000))
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
         && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
         && d.items is list && d.items.size() > 0 && d.items.size() <= 40
@@ -66,16 +67,17 @@ service cloud.firestore {
       allow get: if true;
       allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos');
       allow create: if validOrder(request.resource.data) && (
-          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'gift'] && request.resource.data.paid == false && request.resource.data.staffId == '')
+          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift'] && request.resource.data.paid == false && request.resource.data.staffId == '')
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
       allow update: if can('orders') || can('pos') || (
           // The customer may change their own QR order until preparing starts.
           resource.data.status == 'new' && resource.data.source == 'qr' && resource.data.paid == false
           && !('giftFor' in resource.data) && resource.data.gift == ''
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt'])
           && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
           && okNum(request.resource.data.sub) && okNum(request.resource.data.disc) && okNum(request.resource.data.total) && okNum(request.resource.data.vat)
-          && request.resource.data.pay in ['atcar', 'cash', 'card']
+          && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank']
+          && (!('receipt' in request.resource.data) || (request.resource.data.receipt is string && request.resource.data.receipt.size() < 700000))
           && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
           && request.resource.data.note is string && request.resource.data.note.size() <= 200);
       allow delete: if false;
