@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796765684';
+import {DICT} from './i18n-dict.js?v=1796766124';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -348,7 +348,7 @@ function render() {
   if (staffRoutes.includes(r) && me) return renderStaff(r);
   render404();
 }
-function renderSplash() { APP.html = `<div class="login"><img src="logo-white.png" alt="Local" style="width:180px;animation:pop .6s"></div>`; }
+function renderSplash() { APP.html = `<div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px;animation:pop .6s"></div>`; }
 async function openCoupon(k) {
   const c = await fetchCoupon(k); if (c) { cartMeta.coupon = c; posMode = false; }
   if (route() !== 'coupon-' + k) return;
@@ -401,7 +401,7 @@ function renderMenu(bannerText) {
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
-   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-white.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
+   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-green.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
     <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
@@ -558,7 +558,7 @@ function renderTrack(id) {
   if (!o) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
   const order = ['new', 'preparing', 'ready', 'delivered']; const i = order.indexOf(o.status);
   const st = [['استلمنا طلبك', !o.paid && o.pay === 'bank' ? 'وصل طلبك مع إيصال التحويل، وبنتأكد منه' : !o.paid && CPAY[o.pay] && o.pay !== 'online' ? `وصل طلبك، والدفع ${o.pay === 'card' ? 'شبكة' : 'نقدي'} عند الاستلام` : o.pay === 'atcar' ? 'وصل طلبك، والدفع عند الاستلام' : 'تم الدفع وتأكيد الطلب', 'check'], ['قيد التحضير', 'الباريستا يحضّر طلبك الحين', 'coffee'], [{table: 'في الطريق لطاولتك', delivery: 'في الطريق لعنوانك'}[otypeOf(o)] || 'في الطريق لسيارتك', otypeOf(o) === 'delivery' ? 'المندوب في الطريق لك' : 'جهّز نفسك، بنوصلك خلال لحظات', OTYPE[otypeOf(o)]?.[1] || 'car'], ['تم التسليم', 'بالعافية! نشوفك قريب', 'heart']];
-  APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="logo-white.png" alt="Local Cafe" style="width:160px;margin:auto"></div></header>
+  APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="logo-green.png" alt="Local Cafe" style="width:180px;margin:auto"></div></header>
   <div class="status"><div class="card pad" style="text-align:center;display:grid;gap:6px"><div class="mute">رقم طلبك</div><div class="bigno num">${o.no}</div>
   ${o.status === 'cancelled' ? '<span class="pill m" style="margin:auto">تم إلغاء الطلب</span>' : `<div>${esc(st[Math.max(0, i)][1])}</div>`}</div>
   <div class="card pad steps">${st.map((s, k) => `<div class="step ${k < i || o.status === 'delivered' ? 'done' : k === i ? 'now' : ''}"><span class="dot"><i data-lucide="${s[2]}"></i></span><div><b>${s[0]}</b><div class="mute small">${k === 0 ? fmtTime(o.at) : ''}</div></div></div>`).join('')}</div>

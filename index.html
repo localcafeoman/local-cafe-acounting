@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Local Cafe</title>
-<meta name="theme-color" content="#7f1517">
+<meta name="theme-color" content="#bfdbf1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,8 +24,8 @@
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796765684">
-<link rel="modulepreload" href="i18n-dict.js?v=1796765684">
+<link rel="modulepreload" href="app.js?v=1796766124">
+<link rel="modulepreload" href="i18n-dict.js?v=1796766124">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -37,10 +37,10 @@
    COLOUR and TYPE: olive green dominant, warm paper support, maroon accent; El Messiri titles, IBM Plex Sans Arabic text.
    LAYOUT: customer menu full-bleed; staff side has a sidebar on desktop and a bottom tab bar on phones. */
 :root{color-scheme:light dark;
---bg:light-dark(#f9faf2,#150f0e);--paper:light-dark(#ffffff,#1f1716);--paper2:light-dark(#f2f3e9,#2a1f1d);
+--bg:light-dark(#fcf8ef,#150f0e);--paper:light-dark(#ffffff,#1f1716);--paper2:light-dark(#eef5fb,#2a1f1d);
 --ink:light-dark(#221615,#f4ece9);--mute:light-dark(#6f6863,#b3a7a3);--line:light-dark(#e6e4d8,#3a2c2a);
---green:#7f1517;--green-d:#5a0e10;--green-l:light-dark(#f7e6e4,#3a1d1c);--green-t:light-dark(#7f1517,#f1aaa6);
---maroon:#9e1d20;--maroon-l:light-dark(#f7e3e1,#3a1a1a);--maroon-t:light-dark(#8e1a1d,#f0a6a2);
+--green:#930918;--green-d:#6b0611;--green-l:light-dark(#f9e3e2,#3a1d1c);--green-t:light-dark(#930918,#f1aaa6);--sky:#bfdbf1;--stripes:repeating-linear-gradient(90deg,#fcf8ef 0 54px,#bfdbf1 54px 108px);
+--maroon:#b3121f;--maroon-l:light-dark(#f7e3e1,#3a1a1a);--maroon-t:light-dark(#8e1a1d,#f0a6a2);
 --gold:#b8893b;--ok:light-dark(#2f6b3a,#8fd09b);--okbg:light-dark(#e2f0e2,#1f3322);--warn:light-dark(#8a5a00,#f2c46d);--warnbg:light-dark(#fbefd5,#3a2e12);
 --sh:0 1px 2px rgb(40 20 18/.06),0 8px 24px -12px rgb(40 20 18/.18);--r:18px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -90,19 +90,19 @@ textarea.in{min-height:80px;resize:vertical}
 
 /* ===== customer menu ===== */
 .cust{min-height:100dvh;padding-bottom:130px}
-.hero{position:relative;background:radial-gradient(120% 80% at 85% 0%,#a3282a 0%,var(--green) 50%,var(--green-d) 100%);color:#fff;padding:calc(env(safe-area-inset-top) + 16px) max(5vw,18px) 0;overflow:hidden}
-.hero::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 46px,rgb(255 255 255/.025) 46px 48px);pointer-events:none}
+.hero{position:relative;background:var(--stripes);color:var(--green);padding:calc(env(safe-area-inset-top) + 16px) max(5vw,18px) 0;overflow:hidden}
+.hero::before{content:none}
 .hero::after{content:"";position:absolute;inset:auto -10% -1px -10%;height:56px;background:var(--bg);border-radius:50% 50% 0 0/100% 100% 0 0}
 .hero .top{position:relative;z-index:2;display:flex;align-items:center;gap:8px;max-width:1100px;margin:auto}
-.hero .top .btn{background:rgb(255 255 255/.1);border-color:rgb(255 255 255/.18);color:#fff}
+.hero .top .btn{background:rgb(255 255 255/.85);border-color:rgb(147 9 24/.25);color:var(--green)}
 .hero-in{position:relative;z-index:1;max-width:1100px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;gap:24px;align-items:center;padding:14px 0 72px}
 .hero-in .hero-logo{margin-inline:auto}.hero-in p{margin-inline:auto}.hero-in .feats{justify-content:center}
-.greet{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;background:rgb(255 255 255/.12);font-weight:600;font-size:15px;color:#f3e9d6}
-.greet svg{width:18px;height:18px;color:#e9c07a}
-.hero-logo{width:min(300px,64vw);display:block;margin-top:14px;filter:drop-shadow(0 6px 18px rgb(0 0 0/.25))}
-.hero p{margin:10px 0 0;color:#f7e6e4;font-size:17px;max-width:34ch}
+.greet{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:99px;background:rgb(255 255 255/.85);font-weight:600;font-size:15px;color:var(--green)}
+.greet svg{width:18px;height:18px;color:var(--green)}
+.hero-logo{width:min(300px,64vw);display:block;margin-top:14px}
+.hero p{margin:10px 0 0;color:var(--green-d);font-weight:600;background:rgb(252 248 239/.85);padding:2px 12px;border-radius:10px;font-size:17px;max-width:34ch}
 .feats{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.feats span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid rgb(255 255 255/.2);color:#fbf0ee}
+.feats span{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 12px;border-radius:99px;border:1px solid rgb(147 9 24/.25);background:rgb(255 255 255/.85);color:var(--green)}
 .feats svg{width:16px;height:16px}
 .hero-cup{justify-self:center;width:min(330px,90%);position:relative;margin-bottom:-34px;animation:spin-in 1.2s cubic-bezier(.2,.8,.2,1)}
 .hero-cup svg{width:100%;height:auto;display:block;filter:drop-shadow(0 24px 30px rgb(0 0 0/.25))}
@@ -223,7 +223,7 @@ textarea.in{min-height:80px;resize:vertical}
 .step.now .dot{background:var(--maroon);color:#fff;border-color:var(--maroon);box-shadow:0 0 0 6px var(--maroon-l)}
 
 /* gift card */
-.giftcard{position:relative;border-radius:24px;padding:26px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,#a3282a 0%,var(--green) 45%,var(--green-d) 100%);overflow:hidden;box-shadow:0 30px 60px -30px rgb(90 14 16/.8)}
+.giftcard{position:relative;border-radius:24px;padding:26px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,#c0182a 0%,var(--green) 45%,var(--green-d) 100%);overflow:hidden;box-shadow:0 30px 60px -30px rgb(90 14 16/.8)}
 .giftcard .ribbon{position:absolute;inset:0 auto 0 14%;width:30px;background:var(--maroon);opacity:.92;box-shadow:0 0 0 4px rgb(184 137 59/.35)}
 .giftcard .ribbon2{position:absolute;inset:42% 0 auto 0;height:34px;background:var(--maroon);opacity:.92}
 .giftcard>*:not(.ribbon):not(.ribbon2){position:relative;z-index:1}
@@ -315,7 +315,7 @@ textarea.in{min-height:80px;resize:vertical}
 @media print{body.printing>*:not(#printArea){display:none!important}body.printing #printArea{display:block}body.printing{background:#fff;margin:0}@page{margin:4mm}
 .rcp{width:72mm;margin:0 auto;font:12px/1.5 "IBM Plex Sans Arabic",sans-serif;color:#000}.rcp img{display:block;width:44mm;margin:0 auto 4px}.rcp .c{text-align:center}.rcp .small{font-size:10px}.rcp .rr{display:flex;justify-content:space-between;gap:8px}.rcp .rr.big{font-size:15px;margin:4px 0}.rcp hr{border:0;border-top:1px dashed #000;margin:6px 0}.rcp small{font-size:10px}}
 .otpick{display:grid;gap:10px}.otcard{display:flex;align-items:center;gap:14px;padding:16px;border:1.5px solid var(--line);border-radius:18px;background:var(--paper);font:inherit;color:var(--ink);text-align:start}.otcard>svg:first-child{width:30px;height:30px;color:var(--green);flex:none}.otcard b{display:block;font-size:17px}.otcard small{color:var(--mute)}.otcard.on{border-color:var(--green);background:var(--green-l)}
-.otchip{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;border:1px solid rgb(255 255 255/.35);background:rgb(255 255 255/.14);color:#fff;font:inherit;font-weight:600}.otchip svg{width:16px;height:16px}
+.otchip{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:99px;border:1px solid var(--green);background:var(--green);color:#fff;font:inherit;font-weight:600}.otchip svg{width:16px;height:16px}
 .otbox{background:var(--green-l);color:var(--green-t)}.pill.ot-table,.pill.ot-delivery{background:var(--green-l);color:var(--green-t)}
 .seg{display:inline-flex;background:var(--paper2);border:1px solid var(--line);border-radius:13px;padding:3px}
 .seg button{border:0;background:none;min-height:36px;padding:0 14px;border-radius:10px;font-weight:600;font-size:14px;color:var(--mute)}
@@ -346,7 +346,7 @@ textarea.in{min-height:80px;resize:vertical}
 .ord li{display:flex;gap:8px}
 .ord li b{min-width:28px;color:var(--maroon-t)}
 .toast{position:fixed;z-index:80;inset:auto 0 calc(90px + env(safe-area-inset-bottom)) 0;margin:auto;width:max-content;max-width:90vw;background:var(--green-d);color:#fff;padding:12px 18px;border-radius:14px;box-shadow:var(--sh);animation:up .25s;display:flex;gap:8px;align-items:center}
-.login{position:relative;min-height:100dvh;display:grid;place-items:center;background:var(--green);padding:24px}
+.login{position:relative;min-height:100dvh;display:grid;place-items:center;background:var(--stripes);padding:24px}
 .login .card{width:min(400px,100%);padding:28px;display:grid;gap:16px;text-align:center}
 .pin{display:flex;justify-content:center;gap:10px;direction:ltr}
 .pin i{width:16px;height:16px;border-radius:50%;border:2px solid var(--green-t)}
@@ -361,9 +361,9 @@ textarea.in{min-height:80px;resize:vertical}
 </style>
 </head>
 <body>
-<div id="app"><div class="login"><img src="logo-white.png" alt="Local" style="width:180px"></div></div>
+<div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796765684"></script>
-<script type="module" src="app.js?v=1796765684"></script>
+<script src="icons.js?v=1796766124"></script>
+<script type="module" src="app.js?v=1796766124"></script>
 </body>
 </html>
