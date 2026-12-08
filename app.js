@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796756898';
+import {DICT} from './i18n-dict.js?v=1796757107';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -829,16 +829,20 @@ function doneToast(o) {
 }
 /* Prints an 80 mm receipt for one invoice. */
 function printInv(id) {
-  const o = findOrder(id); if (!o) return; const st = S.settings; let pa = $('#printArea'); if (!pa) { pa = document.createElement('div'); pa.id = 'printArea'; document.body.appendChild(pa); }
+  const o = findOrder(id); if (!o) return; const st = S.settings;
   const car = [o.car?.color, o.car?.type, o.car?.plate].filter(Boolean).join(' ');
-  pa.innerHTML = `<div class="rcp"><img src="logo-green.png" alt=""><div class="c">${esc(st.name || 'Local Cafe')}</div>${st.vatNo ? `<div class="c small">الرقم الضريبي: ${esc(st.vatNo)}</div>` : ''}<div class="c"><b>فاتورة ضريبية مبسطة</b></div>
+  const body = `<div class="rcp"><img src="logo-green.png" alt=""><div class="c">${esc(st.name || 'Local Cafe')}</div>${st.vatNo ? `<div class="c small">الرقم الضريبي: ${esc(st.vatNo)}</div>` : ''}<div class="c"><b>فاتورة ضريبية مبسطة</b></div>
   <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short', timeZone: TZ})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${car ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}
   <hr>${o.items.map(l => `<div class="rr"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<small> (${esc(l.opts)})</small>` : ''}</span><span>${omr(l.qty * l.price)}</span></div>`).join('')}<hr>
   <div class="rr"><span>المجموع</span><span>${omr(o.sub)}</span></div>${o.disc ? `<div class="rr"><span>الخصم${o.coupon ? ' ' + esc(o.coupon) : ''}</span><span>-${omr(o.disc)}</span></div>` : ''}${o.giftUse ? `<div class="rr"><span>رصيد هدية</span><span>-${omr(o.giftUse)}</span></div>` : ''}
   <div class="rr"><span>منها ضريبة ${esc(st.vat)}%</span><span>${omr(o.vat)}</span></div><div class="rr big"><span>الإجمالي</span><b>${omr(o.total)} ر.ع</b></div><div class="rr"><span>طريقة الدفع</span><span>${PAY[o.pay] || ''}</span></div>${o.status === 'cancelled' ? '<div class="c"><b>ملغية</b></div>' : ''}
   <hr><div class="c">شكراً لزيارتكم ☕</div></div>`;
-  document.body.classList.add('printing'); const done = () => { document.body.classList.remove('printing'); removeEventListener('afterprint', done); };
-  addEventListener('afterprint', done); const im = $('img', pa); const go2 = () => setTimeout(() => { print(); setTimeout(done, 1500); }, 50); im.complete ? go2() : (im.onload = im.onerror = go2);
+  /* Print from a hidden frame that holds only this receipt, so the page behind is never printed. */
+  $('#printFrame')?.remove(); const f = document.createElement('iframe'); f.id = 'printFrame'; f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0;visibility:hidden'; document.body.appendChild(f);
+  const css = `@page{margin:4mm}body{margin:0;direction:rtl;font:12px/1.5 "IBM Plex Sans Arabic",Tahoma,sans-serif;color:#000;background:#fff}.rcp{width:72mm;margin:0 auto}.rcp img{display:block;width:44mm;margin:0 auto 4px}.c{text-align:center}.small,small{font-size:10px}.rr{display:flex;justify-content:space-between;gap:8px}.rr.big{font-size:15px;margin:4px 0}hr{border:0;border-top:1px dashed #000;margin:6px 0}`;
+  const d = f.contentDocument; d.open(); d.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><base href="${location.href.split('#')[0].replace(/[^/]*$/, '')}"><title>فاتورة ${o.no}</title><style>${css}</style></head><body>${body}</body></html>`); d.close();
+  const go2 = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('تعذّرت الطباعة'); } };
+  const im = d.querySelector('img'); im && !im.complete ? (im.onload = im.onerror = go2) : setTimeout(go2, 60);
 }
 function invDel(id) {
   const o = findOrder(id); if (!o) return;
