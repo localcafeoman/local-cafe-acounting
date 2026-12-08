@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796752350';
+import {DICT} from './i18n-dict.js?v=1796753096';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -371,7 +371,7 @@ function renderMenu(bannerText) {
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-white.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
     <div class="feats"><span><i data-lucide="car"></i>نوصل لسيارتك</span><span><i data-lucide="credit-card"></i>دفع أونلاين</span><span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div>
     <div class="hero-cup">${heroCup()}</div></div></header>
-  ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel">إلغاء التعديل</button></div></div>` : ''}
+  ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
   <nav class="cats"><div class="cats-in">${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
   <main class="menu-wrap">
@@ -380,7 +380,7 @@ function renderMenu(bannerText) {
    <div class="rail" id="rail">${best.map((p, i) => `<article class="bcard" data-open="${p.id}" style="--t:${tintOf(p)}"><span class="rank">${i + 1}</span><div class="bart">${artSVG(p, true)}</div><h3>${esc(p.name)}</h3><div class="row"><span class="price">${money(p.price)}</span><span class="sp"></span>${plusBtn(p)}</div></article>`).join('')}</div></section>` : ''}
    ${cats.map(c => { const ps = S.products.filter(p => p.cat === c.id && p.active); return `<section class="msec" id="sec-${esc(c.id)}" data-sec="${esc(c.id)}"><div class="sec-h"><span class="sec-ic"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i></span><h2>${esc(c.name)}</h2><span class="mute small">${ps.length} أصناف</span></div><div class="items">${ps.map(itemCard).join('')}</div></section>`; }).join('') || '<div class="empty">المنيو فارغ حالياً</div>'}
    <p class="mute small" style="text-align:center;margin:30px 0 0">الأسعار شاملة ضريبة القيمة المضافة ${esc(S.settings.vat)}%</p></main>
-  ${n ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">اطلب <i data-lucide="arrow-left"></i></b></button></div>` : ''}
+  ${n ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">${editing && !posMode ? 'احفظ التعديل' : 'اطلب'} <i data-lucide="arrow-left"></i></b></button></div>` : ''}
   </div>`;
   bump = false; icons(); syncCats();
 }
@@ -433,6 +433,7 @@ function checkout() {
   const t = totals();
   sheet(`${sh(posMode ? 'طلب كاشير' : 'سلتك')}
   <div class="sec"><div class="lines">${cart.map(l => `<div class="line"><div class="sp"><b>${esc(l.name)}</b>${l.opts ? `<div class="mute small">${esc(l.opts)}</div>` : ''}</div><span class="qty"><button class="btn" data-line="${esc(l.key)}" data-d="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${l.qty}</b><button class="btn" data-line="${esc(l.key)}" data-d="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span>${money(l.qty * l.price)}</div>`).join('')}</div></div>
+  ${posMode ? '' : `<div class="sec" style="padding-top:0"><button type="button" class="btn block" data-act="add-more"><i data-lucide="plus"></i> أضف أصناف ثانية</button></div>`}
   <form id="ckf" class="sec" novalidate>
    <h3><i data-lucide="user"></i> بياناتك</h3>
    ${editing ? `<div class="pill w" style="white-space:normal"><i data-lucide="pencil"></i> تعدّل طلبك رقم ${editing.no}</div>` : ''}
@@ -544,7 +545,7 @@ async function editOrder(id) {
     if (p) addLine(p, Object.keys(sel).length ? sel : defSel(p), i.qty); else cart.push({key: i.pid + '|' + JSON.stringify(sel), pid: i.pid, name: i.name, opts: i.opts || '', sel, price: i.price, cost: i.cost || 0, qty: i.qty}); });
   cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no};
   Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || '';
-  go('menu'); setTimeout(checkout, 300);
+  go('menu'); toast('أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»');
 }
 
 /* ---------- gifts (customer) ---------- */
@@ -1262,6 +1263,7 @@ document.addEventListener('click', e => {
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
+    'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
     receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
     'edit-cancel': () => { const id = editing?.id; editing = null; cart = []; cartMeta = {coupon: null, gift: null}; go(id ? 'track-' + id : 'menu'); },
     'use-gift': async () => { const g = await fetchGift(d.code); if (!g || !(g.balance > 0)) return toast('الهدية غير متاحة');

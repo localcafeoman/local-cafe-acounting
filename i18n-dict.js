@@ -1,5 +1,9 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+"احفظ التعديل": "Save changes",
+"أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»": "Add or remove items, then tap «Save changes»",
+"أضف أصناف ثانية": "Add more items",
+"أضف أو شيل الأصناف، وبعدها اضغط «اطلب» واحفظ": "Add or remove items, then tap «Order» and save",
 "أرفق صورة الإيصال": "Attach receipt photo",
 "إيصال التحويل": "Transfer receipt",
 "اختر الطرق اللي تظهر للزبون في السلة": "Choose which methods customers see in the cart",
