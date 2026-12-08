@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796763745';
+import {DICT} from './i18n-dict.js?v=1796765684';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -402,8 +402,7 @@ function renderMenu(bannerText) {
    ${langBtn()}
 </div>
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-white.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
-    <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div>
-    <div class="hero-cup">${heroCup()}</div></div></header>
+    <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
   <nav class="cats"><div class="cats-in">${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
@@ -420,13 +419,6 @@ function renderMenu(bannerText) {
 const plusBtn = p => { const q = pidQty(p.id); return `<button class="plus" data-add="${p.id}" aria-label="أضف ${esc(p.name)}"><i data-lucide="plus"></i>${q ? `<b>${q}</b>` : ''}</button>`; };
 function itemCard(p) {
   return `<article class="card item" data-open="${p.id}" style="--t:${tintOf(p)}"><div class="txt"><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><span class="price">${money(p.price)}</span></div><div class="art">${artSVG(p)}${plusBtn(p)}</div></article>`;
-}
-function heroCup() {
-  return `<svg viewBox="0 0 300 300" aria-hidden="true"><defs><radialGradient id="hc" cx=".45" cy=".4" r=".6"><stop offset="0" stop-color="#d9a57a"/><stop offset="1" stop-color="#a86d45"/></radialGradient></defs>
-  <circle cx="158" cy="162" r="128" fill="#000" opacity=".22"/><circle cx="150" cy="150" r="128" fill="#fbf8f3"/><circle cx="150" cy="150" r="128" fill="none" stroke="#e4d9c6" stroke-width="3"/><circle cx="150" cy="150" r="110" fill="none" stroke="#efe7da" stroke-width="2"/>
-  <rect x="222" y="128" width="62" height="40" rx="20" fill="#fff" stroke="#e4d9c6" stroke-width="3"/><circle cx="150" cy="150" r="96" fill="#fff" stroke="#e4d9c6" stroke-width="3"/><circle cx="150" cy="150" r="82" fill="url(#hc)"/><circle cx="150" cy="150" r="82" fill="none" stroke="#5a3215" stroke-opacity=".25" stroke-width="6"/>
-  <path d="M150 208c-38-20-48-50-30-64 10-8 22-5 30 5 8-10 20-13 30-5 18 14 8 44-30 64z" fill="#f8efe2"/><ellipse cx="150" cy="118" rx="25" ry="13" fill="#f8efe2"/><ellipse cx="150" cy="98" rx="16" ry="8" fill="#f8efe2"/><ellipse cx="150" cy="84" rx="9" ry="5" fill="#f8efe2"/><path d="M150 78v128" stroke="#c08a60" stroke-width="3"/>
-  ${[[40, 250, 20], [70, 274, -30], [262, 40, 50], [30, 60, -10]].map(([x, y, r]) => `<g transform="rotate(${r} ${x} ${y})"><ellipse cx="${x}" cy="${y}" rx="13" ry="9" fill="#4a2a14"/><path d="M${x - 10} ${y}q10 -4 20 0" stroke="#2a170b" stroke-width="2" fill="none"/></g>`).join('')}</svg>`;
 }
 function syncCats() { if (!$('.cats')) return; let cur = null; document.querySelectorAll('.msec').forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s.dataset.sec; }); if (!cur) cur = document.querySelector('.msec')?.dataset.sec; document.querySelectorAll('.chip[data-cat]').forEach(c => { const on = c.dataset.cat === cur; if (on !== c.classList.contains('on')) { c.classList.toggle('on', on); if (on) { const sc = c.parentElement, cr = c.getBoundingClientRect(), sr = sc.getBoundingClientRect(); sc.scrollBy({left: (cr.left + cr.width / 2) - (sr.left + sr.width / 2), behavior: 'smooth'}); } } }); }
 addEventListener('scroll', () => { if ($('.cats')) syncCats(); }, {passive: true});
