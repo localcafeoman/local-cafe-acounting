@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796699422';
+import {DICT} from './i18n-dict.js?v=1796738136';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -39,7 +39,7 @@ function applyLang() {
   document.documentElement.lang = LANG; document.documentElement.dir = LANG === 'en' ? 'ltr' : 'rtl';
   trObs.disconnect(); if (LANG === 'en') { trBuild(); trObs.observe(document.body, {childList: true, subtree: true, characterData: true}); trNode(document.body); }
 }
-function setLang(l) { LANG = l; try { localStorage.setItem('lc.lang', l); } catch (e) {} closeSheet(); applyLang(); render(); }
+function setLang(l) { LANG = l; try { localStorage.setItem('lc.lang', l); } catch (e) {} closeSheet(); lastH = ''; applyLang(); render(); }
 const langBtn = (cls = 'btn sm') => `<button class="${cls} langbtn" data-act="lang" data-notr aria-label="Language / اللغة">${LANG === 'en' ? 'عربي' : 'EN'}</button>`;
 const fmtTime = t => new Date(t).toLocaleTimeString(LOC(), {hour: 'numeric', minute: '2-digit'});
 const fmtDate = t => new Date(t).toLocaleDateString(LOC(), {day: 'numeric', month: 'short'});
@@ -85,9 +85,11 @@ const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' 
 const put = (col, id, data) => F.setDoc(F.doc(db, col, id), data, {merge: true}).catch(fail);
 const remove = (col, id) => F.deleteDoc(F.doc(db, col, id)).catch(fail);
 const strip = o => JSON.parse(JSON.stringify(o));
+/* Skip a re-render when the page would come out the same: keeps photos and scroll still. */
+let lastH = ''; const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; a.innerHTML = h; }};
 let rt = 0; const soon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (a && a.matches('#app input, #app textarea, #app select')) return; render(); }, 60); };
 let retryT = 0; const retry = () => { clearTimeout(retryT); retryT = setTimeout(() => { if (me) startStaff(); }, 2500); };
-const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); soon(); }, e => { console.warn(key, e.code); retry(); });
+const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
 
 /* public data: settings, menu. The last copy is kept on the phone so the menu opens instantly next time. */
 const MENU_KEY = 'lc.menu.v1';
@@ -115,7 +117,7 @@ function startStaff() {
   if (['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos'].some(can)) unsubs.push(F.onSnapshot(F.query(F.collection(db, 'orders'), F.where('at', '>=', since.getTime())), snap => {
     S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at);
     if (!firstOrders) { const fresh = snap.docChanges().filter(c => c.type === 'added' && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (fresh.length) { chime(); toast(`طلب جديد #${fresh[fresh.length - 1].doc.data().no}`); } }
-    firstOrders = false; soon(); }, e => { console.warn('orders', e.code); retry(); }));
+    firstOrders = false; soon(); }, e => { console.warn('orders', e.code); if (e.code !== 'permission-denied') retry(); }));
   if (can('purchases') || can('dashboard')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
   if (can('coupons')) unsubs.push(listen('coupons', F.collection(db, 'coupons'), d => ({...d.data(), code: d.id})));
@@ -298,7 +300,7 @@ function render() {
   if (staffRoutes.includes(r) && me) return renderStaff(r);
   render404();
 }
-function renderSplash() { $('#app').innerHTML = `<div class="login"><img src="logo-white.png" alt="Local" style="width:180px;animation:pop .6s"></div>`; }
+function renderSplash() { APP.html = `<div class="login"><img src="logo-white.png" alt="Local" style="width:180px;animation:pop .6s"></div>`; }
 async function openCoupon(k) {
   const c = await fetchCoupon(k); if (c) { cartMeta.coupon = c; posMode = false; }
   if (route() !== 'coupon-' + k) return;
@@ -307,7 +309,7 @@ async function openCoupon(k) {
 
 function render404() {
   document.title = '404';
-  $('#app').innerHTML = `<div class="nf"><div class="nf-n">404</div><h1>الصفحة غير موجودة</h1><p class="mute">الرابط اللي فتحته غير صحيح أو لم يعد متاحاً.</p><a class="btn pri" href="#menu"><i data-lucide="coffee"></i> المنيو</a></div>`; icons();
+  APP.html = `<div class="nf"><div class="nf-n">404</div><h1>الصفحة غير موجودة</h1><p class="mute">الرابط اللي فتحته غير صحيح أو لم يعد متاحاً.</p><a class="btn pri" href="#menu"><i data-lucide="coffee"></i> المنيو</a></div>`; icons();
 }
 
 /* =================== CUSTOMER MENU =================== */
@@ -345,7 +347,7 @@ function renderMenu(bannerText) {
   const cats = S.cats.filter(c => S.products.some(p => p.cat === c.id && p.active));
   const [gi, gt] = greeting(); const best = bestSellers();
   const n = cartCount();
-  $('#app').innerHTML = `<div class="cust">
+  APP.html = `<div class="cust">
   <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : ''}<span class="sp"></span>
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    <button class="btn sm icon" data-act="install" aria-label="تثبيت التطبيق"><i data-lucide="download"></i></button>${langBtn()}
@@ -487,10 +489,10 @@ function renderTrack(id) {
   if (trackId !== id) { trackUnsub && trackUnsub(); trackId = id; S.track[id] = undefined; trackUnsub = F.onSnapshot(F.doc(db, 'orders', id), d => { S.track[id] = d.exists() ? {...d.data(), id} : null; if (route() === 'track-' + id) renderTrack(id); }, () => { S.track[id] = null; if (route() === 'track-' + id) renderTrack(id); }); }
   const o = S.track[id];
   if (o === undefined) return renderSplash();
-  if (!o) { $('#app').innerHTML = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
+  if (!o) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
   const order = ['new', 'preparing', 'ready', 'delivered']; const i = order.indexOf(o.status);
   const st = [['استلمنا طلبك', o.pay === 'atcar' ? 'وصل طلبك، والدفع عند الاستلام' : 'تم الدفع وتأكيد الطلب', 'check'], ['قيد التحضير', 'الباريستا يحضّر طلبك الحين', 'coffee'], ['في الطريق لسيارتك', 'جهّز نفسك، بنوصلك خلال لحظات', 'car'], ['تم التسليم', 'بالعافية! نشوفك قريب', 'heart']];
-  $('#app').innerHTML = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="logo-white.png" alt="Local Cafe" style="width:160px;margin:auto"></div></header>
+  APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="logo-white.png" alt="Local Cafe" style="width:160px;margin:auto"></div></header>
   <div class="status"><div class="card pad" style="text-align:center;display:grid;gap:6px"><div class="mute">رقم طلبك</div><div class="bigno num">${o.no}</div>
   ${o.status === 'cancelled' ? '<span class="pill m" style="margin:auto">تم إلغاء الطلب</span>' : `<div>${esc(st[Math.max(0, i)][1])}</div>`}</div>
   <div class="card pad steps">${st.map((s, k) => `<div class="step ${k < i || o.status === 'delivered' ? 'done' : k === i ? 'now' : ''}"><span class="dot"><i data-lucide="${s[2]}"></i></span><div><b>${s[0]}</b><div class="mute small">${k === 0 ? fmtTime(o.at) : ''}</div></div></div>`).join('')}</div>
@@ -624,7 +626,7 @@ function renderGift(c) {
   <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>`;
   else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «استلم هديتك» وأرسل الطلب. لو بتنتظر في السيارة اكتب رقمها ونجيبها لك، أو تعال الكاونتر.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
   <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'استلم هديتك' : 'اطلب الحين'}</button>` : (g.status === 'refunded' ? '<div class="pill m" style="margin:auto">تم استرجاع هذه الهدية</div>' : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>')}`;
-  $('#app').innerHTML = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
+  APP.html = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
   icons(); const el = $('#gq'); if (el && g) qr(el, c);
 }
 
@@ -633,7 +635,7 @@ let loginMode = 'in';
 function renderLogin() {
   const setup = ready.setup === false;
   const mode = setup ? 'setup' : loginMode;
-  $('#app').innerHTML = `<div class="login">${langBtn('btn sm langfloat')}<form class="card" id="lf" novalidate><img src="logo-green.png" alt="Local" style="width:150px;margin:auto">
+  APP.html = `<div class="login">${langBtn('btn sm langfloat')}<form class="card" id="lf" novalidate><img src="logo-green.png" alt="Local" style="width:150px;margin:auto">
   <div><h2>${mode === 'setup' ? 'إنشاء حساب المالك' : mode === 'reset' ? 'استعادة كلمة المرور' : 'تسجيل الدخول'}</h2><p class="mute" style="margin:6px 0 0">${mode === 'setup' ? 'أول مرة؟ سجّل حساب صاحب الكافيه، وبعدها تضيف الموظفين من داخل التطبيق.' : mode === 'reset' ? 'نرسل لك رابط تغيير كلمة المرور على إيميلك.' : 'أدخل إيميلك وكلمة المرور'}</p></div>
   ${mode === 'setup' ? '<label class="f" style="text-align:start">الاسم<input class="in" name="name" autocomplete="name" required></label>' : ''}
   <label class="f" style="text-align:start">الإيميل<input class="in" name="email" type="email" dir="ltr" autocomplete="username" required></label>
@@ -673,7 +675,7 @@ function renderStaff(r) {
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
   const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
-  $('#app').innerHTML = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
+  APP.html = `<div class="shell"><aside class="side"><img src="logo-white.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="logo-white.png" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="sound" aria-label="الصوت"><i data-lucide="${soundOn ? 'bell-ring' : 'bell-off'}"></i></button><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
@@ -681,7 +683,7 @@ function renderStaff(r) {
   $('.shell').classList.toggle('drawer', drawer);
   icons(); afterStaff(r);
 }
-function renderDenied() { $('#app').innerHTML = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
+function renderDenied() { APP.html = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
 function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
