@@ -49,8 +49,15 @@ service cloud.firestore {
 
     // Orders.
     function okNum(x) { return x is number && x >= 0 && x < 1000; }
+    function okPlace(d) {
+      return (!('otype' in d) || d.otype in ['car', 'table', 'delivery'])
+        && (!('table' in d) || (d.table is string && d.table.size() <= 10))
+        && (!('addr' in d) || (d.addr is string && d.addr.size() <= 200))
+        && (!('loc' in d) || (d.loc is string && d.loc.size() <= 60));
+    }
     function validOrder(d) {
-      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt'])
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'otype', 'table', 'addr', 'loc'])
+        && okPlace(d)
         && (!('receipt' in d) || (d.receipt is string && d.receipt.size() < 700000))
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
         && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
@@ -73,7 +80,8 @@ service cloud.firestore {
           // The customer may change their own QR order until preparing starts.
           resource.data.status == 'new' && resource.data.source == 'qr' && resource.data.paid == false
           && !('giftFor' in resource.data) && resource.data.gift == ''
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'otype', 'table', 'addr', 'loc'])
+          && okPlace(request.resource.data)
           && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
           && okNum(request.resource.data.sub) && okNum(request.resource.data.disc) && okNum(request.resource.data.total) && okNum(request.resource.data.vat)
           && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank']

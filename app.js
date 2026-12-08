@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796757107';
+import {DICT} from './i18n-dict.js?v=1796757633';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -78,7 +78,19 @@ const CPAY = {cash: 'نقدي عند الاستلام', card: 'شبكة عند �
 const PAY_IC = {cash: 'banknote', card: 'credit-card', bank: 'landmark', online: 'smartphone'};
 const custPays = () => { const st = S.settings; const l = [st.payCash !== false && 'cash', st.payCard !== false && 'card', st.payBank && 'bank', st.payOnline && 'online'].filter(Boolean); return l.length ? l : ['cash']; };
 const curPay = () => custPays().includes(ck.cpay) ? ck.cpay : custPays()[0];
-const carReq = () => !posMode && !cartMeta.gift;
+const OTYPE = {car: ['طلب من السيارة', 'car', 'نوصل الطلب لين سيارتك'], table: ['طلب من الطاولة', 'armchair', 'نجيب الطلب لطاولتك'], delivery: ['توصيل خارجي', 'bike', 'نوصل الطلب لعنوانك']};
+const OSHORT = {car: 'سيارة', table: 'طاولة', delivery: 'توصيل'};
+const oTypes = () => { const st = S.settings; const l = [st.oCar !== false && 'car', st.oTable !== false && 'table', st.oDelivery && 'delivery'].filter(Boolean); return l.length ? l : ['car']; };
+const curType = () => oTypes().includes(ck.otype) ? ck.otype : oTypes().length === 1 ? oTypes()[0] : '';
+const carReq = () => !posMode && !cartMeta.gift && curType() === 'car';
+const otypeOf = o => o.otype || (o.source === 'pos' ? '' : 'car');
+let otAsked = false;
+function pickType(then) {
+  const ts = oTypes(); if (ts.length === 1) { ck.otype = ts[0]; return then && then(); }
+  sheet(`${sh('كيف تبي تطلب؟')}<div class="sec otpick">${ts.map(k => `<button type="button" class="otcard ${curType() === k ? 'on' : ''}" data-ot="${k}"><i data-lucide="${OTYPE[k][1]}"></i><span class="sp"><b>${OTYPE[k][0]}</b><small>${OTYPE[k][2]}</small></span><i data-lucide="chevron-left"></i></button>`).join('')}</div>`, el => {
+    el.onclick = e => { const b = e.target.closest('[data-ot]'); if (!b) return; ck.otype = b.dataset.ot; try { localStorage.setItem('lc.otype', ck.otype); } catch (er) {} otAsked = true; closeSheet(); render(); then && then(); };
+  });
+}
 let receipt = ''; /* the bank-transfer receipt photo the customer attaches */
 function bankBox() {
   const st = S.settings; const rows = [['اسم صاحب الحساب', st.bankHolder], ['البنك', st.bankName], ['رقم الهاتف المربوط بالبنك', st.bankPhone], ['رقم الحساب', st.bankAcct]].filter(r => r[1]);
@@ -284,7 +296,7 @@ async function copy(t) { try { await navigator.clipboard.writeText(t); toast('ت
 let qrLib = null; const loadQR = () => qrLib || (qrLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }));
 function qr(el, text) { if (!el) return; if (typeof qrcode === 'undefined') { loadQR().then(() => el.isConnected && qr(el, text)).catch(() => {}); return; } try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 6, margin: 0}).replace(/fill="black"/g, 'fill="#5a0e10"'); } catch (e) { el.textContent = ''; } }
 const waLink = (phone, text) => `https://wa.me/${phoneIntl(phone)}?text=${encodeURIComponent(text)}`;
-const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o.no).replace(/\{car\}/g, [o.car?.color, o.car?.type].filter(Boolean).join(' '));
+const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o.no).replace(/\{car\}/g, otypeOf(o) === 'table' ? 'طاولة ' + (o.table || '') : otypeOf(o) === 'delivery' ? (o.addr || '') : [o.car?.color, o.car?.type].filter(Boolean).join(' '));
 
 /* ---------- install (PWA) ---------- */
 let deferredPrompt = null;
@@ -364,16 +376,17 @@ function greeting() { const h = new Date().getHours(); return h >= 4 && h < 12 ?
 
 function renderMenu(bannerText) {
   document.title = S.settings.name || 'Local Cafe';
+  if (!posMode && !editing && !otAsked && oTypes().length > 1 && !$('#layer .sheet')) { otAsked = true; setTimeout(() => pickType(), 400); }
   const cats = S.cats.filter(c => S.products.some(p => p.cat === c.id && p.active));
   const [gi, gt] = greeting(); const best = bestSellers();
   const n = cartCount();
   APP.html = `<div class="cust">
   <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : ''}<span class="sp"></span>
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
-   <button class="btn sm icon" data-act="install" aria-label="تثبيت التطبيق"><i data-lucide="download"></i></button>${langBtn()}
+   ${langBtn()}
 </div>
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-white.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
-    <div class="feats"><span><i data-lucide="car"></i>نوصل لسيارتك</span><span><i data-lucide="credit-card"></i>دفع أونلاين</span><span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div>
+    <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div>
     <div class="hero-cup">${heroCup()}</div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
@@ -424,8 +437,8 @@ function itemSheet(pid) {
   });
 }
 
-let ck = {name: '', phone: '', color: 'أبيض', type: '', plate: '', note: '', pay: 'online', cpay: 'cash', code: ''};
-try { Object.assign(ck, JSON.parse(localStorage.getItem('lc.ck') || '{}')); ck.cpay = localStorage.getItem('lc.cpay') || 'cash'; } catch (e) {}
+let ck = {name: '', phone: '', color: 'أبيض', type: '', plate: '', note: '', pay: 'online', cpay: 'cash', code: '', otype: '', table: '', addr: '', loc: ''};
+try { Object.assign(ck, JSON.parse(localStorage.getItem('lc.ck') || '{}')); ck.cpay = localStorage.getItem('lc.cpay') || 'cash'; ck.otype = localStorage.getItem('lc.otype') || ''; } catch (e) {}
 function totals() {
   const sub = cartSum(); const c = cartMeta.coupon; let disc = 0;
   if (c && sub >= (c.min || 0)) disc = c.type === 'percent' ? sub * c.value / 100 : Math.min(sub, c.value);
@@ -445,10 +458,13 @@ function checkout() {
    ${editing ? `<div class="pill w" style="white-space:normal"><i data-lucide="pencil"></i> تعدّل طلبك رقم ${editing.no}</div>` : ''}
    ${posMode ? `<div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(ck.name)}" autocomplete="name"></label>
    <label class="f">رقم الواتساب<input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>` : `<label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="9XXXXXXX" required></label>`}
-   <h3 style="margin-top:6px"><i data-lucide="car"></i> ${cartMeta.gift ? 'سيارتك (اختياري، لو بتنتظر في السيارة)' : 'سيارتك (نوصل الطلب لك)'}</h3>
+   ${posMode ? '' : `<h3 style="margin-top:6px"><i data-lucide="list-checks"></i> نوع الطلب <b class="req">*</b></h3><div class="payopts" id="otSeg">${oTypes().map(k => `<button type="button" class="payopt ${curType() === k ? 'on' : ''}" data-ot2="${k}"><span class="box">${curType() === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${OTYPE[k][1]}"></i><span class="sp">${OTYPE[k][0]}</span></button>`).join('')}</div>`}
+   ${!posMode && curType() === 'table' ? `<label class="f"><span>رقم الطاولة <b class="req">*</b></span><input class="in" name="table" value="${esc(ck.table)}" inputmode="numeric" dir="ltr" placeholder="مثال: 5"></label>` : ''}
+   ${!posMode && curType() === 'delivery' ? `<label class="f"><span>عنوان التوصيل <b class="req">*</b></span><textarea class="in" name="addr" rows="2" placeholder="المنطقة، الشارع، رقم البيت أو أقرب معلم">${esc(ck.addr)}</textarea></label><button type="button" class="btn block" data-act="my-loc"><i data-lucide="map-pin"></i> ${ck.loc ? 'تم إرفاق موقعك ✓ (اضغط للتحديث)' : 'أرفق موقعي من الخريطة'}</button>` : ''}
+   ${posMode || curType() === 'car' ? `<h3 style="margin-top:6px"><i data-lucide="car"></i> ${cartMeta.gift ? 'سيارتك (اختياري، لو بتنتظر في السيارة)' : 'سيارتك (نوصل الطلب لك)'}</h3>
    <div class="colors" role="radiogroup" aria-label="لون السيارة">${CAR_COLORS.map(([n, c]) => `<button type="button" class="sw ${ck.color === n ? 'on' : ''}" style="background:${c}" data-color="${n}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
    <div class="grid2"><label class="f"><span>نوع السيارة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="type" value="${esc(ck.type)}" placeholder="مثال: لاندكروزر"></label>
-   <label class="f"><span>رقم اللوحة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>
+   <label class="f"><span>رقم اللوحة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>` : ''}
    <label class="f">ملاحظة للطلب<input class="in" name="note" value="${esc(ck.note)}" placeholder="بدون سكر، حليب شوفان..."></label>
    ${editing ? '' : `<h3 style="margin-top:6px"><i data-lucide="ticket-percent"></i> كوبون أو كود هدية</h3>
    <div class="row" style="flex-wrap:nowrap"><input class="in" name="code" value="${esc(cartMeta.coupon?.code || cartMeta.gift?.code || '')}" dir="ltr" placeholder="LOCAL10"><button type="button" class="btn" data-act="apply-code">تطبيق</button></div>`}
@@ -460,7 +476,7 @@ function checkout() {
    <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع عبر ثواني' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
   </form>`, el => {
     const f = $('#ckf', el);
-    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone, type: d.type, plate: d.plate, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate})); } catch (e) {} });
+    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
     f.addEventListener('submit', e => { e.preventDefault(); placeOrder(); });
     const rc = $('#rcpt', el); if (rc) rc.onchange = () => { const fl = rc.files[0]; if (fl) readReceipt(fl, u => { receipt = u; checkout(); }); };
   });
@@ -478,18 +494,22 @@ async function placeOrder() {
   if (!posMode) {
     const bad = (n, m) => { const i = $(`#ckf [name=${n}]`); if (i) { i.classList.add('bad'); i.focus(); i.addEventListener('input', () => i.classList.remove('bad'), {once: true}); } toast(m); };
     if (phoneIntl(ck.phone).length < 11) return bad('phone', ck.phone.trim() ? 'الرجاء إدخال رقم واتساب صحيح' : 'الرجاء إدخال رقم الواتساب');
+    if (!curType()) { toast('الرجاء اختيار نوع الطلب'); $('#otSeg')?.scrollIntoView({block: 'center'}); return; }
+    if (curType() === 'table' && !ck.table.trim()) return bad('table', 'الرجاء إدخال رقم الطاولة');
+    if (curType() === 'delivery' && !ck.addr.trim()) return bad('addr', 'الرجاء إدخال عنوان التوصيل');
     if (carReq() && !ck.type.trim()) return bad('type', 'الرجاء إدخال نوع السيارة');
     if (carReq() && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
     if (totals().total > 0 && curPay() === 'bank' && !receipt) { toast('الرجاء إرفاق إيصال التحويل'); $('#ckf .upl')?.scrollIntoView({block: 'center'}); return; }
   }
   const t = totals(); const pay = posMode ? ck.pay : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
-  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: ck.phone.trim(), note: ck.note.trim()});
+  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: posMode || curType() === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: ck.phone.trim(), note: ck.note.trim()});
   o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode; if (!posMode && pay === 'bank') o.receipt = receipt;
+  if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
   placing = true;
   if (editing && !posMode) {
     const id = editing.id;
-    try { await F.updateDoc(F.doc(db, 'orders', id), {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, edited: Date.now(), ...(o.pay === 'bank' ? {receipt} : {})});
+    try { await F.updateDoc(F.doc(db, 'orders', id), {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, otype: o.otype, table: o.table || '', addr: o.addr || '', loc: o.loc || '', edited: Date.now(), ...(o.pay === 'bank' ? {receipt} : {})});
       cart = []; cartMeta = {coupon: null, gift: null}; editing = null; ck.note = ''; receipt = ''; closeSheet(); toast('تم تعديل طلبك'); go('track-' + id);
     } catch (e) { if (e.code === 'permission-denied') { toast('بدأ تحضير طلبك، ما يمكن تعديله الحين'); cart = []; cartMeta = {coupon: null, gift: null}; editing = null; closeSheet(); go('track-' + id); } else fail(e); } finally { placing = false; }
     return;
@@ -529,12 +549,12 @@ function renderTrack(id) {
   if (o === undefined) return renderSplash();
   if (!o) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
   const order = ['new', 'preparing', 'ready', 'delivered']; const i = order.indexOf(o.status);
-  const st = [['استلمنا طلبك', !o.paid && o.pay === 'bank' ? 'وصل طلبك مع إيصال التحويل، وبنتأكد منه' : !o.paid && CPAY[o.pay] && o.pay !== 'online' ? `وصل طلبك، والدفع ${o.pay === 'card' ? 'شبكة' : 'نقدي'} عند الاستلام` : o.pay === 'atcar' ? 'وصل طلبك، والدفع عند الاستلام' : 'تم الدفع وتأكيد الطلب', 'check'], ['قيد التحضير', 'الباريستا يحضّر طلبك الحين', 'coffee'], ['في الطريق لسيارتك', 'جهّز نفسك، بنوصلك خلال لحظات', 'car'], ['تم التسليم', 'بالعافية! نشوفك قريب', 'heart']];
+  const st = [['استلمنا طلبك', !o.paid && o.pay === 'bank' ? 'وصل طلبك مع إيصال التحويل، وبنتأكد منه' : !o.paid && CPAY[o.pay] && o.pay !== 'online' ? `وصل طلبك، والدفع ${o.pay === 'card' ? 'شبكة' : 'نقدي'} عند الاستلام` : o.pay === 'atcar' ? 'وصل طلبك، والدفع عند الاستلام' : 'تم الدفع وتأكيد الطلب', 'check'], ['قيد التحضير', 'الباريستا يحضّر طلبك الحين', 'coffee'], [{table: 'في الطريق لطاولتك', delivery: 'في الطريق لعنوانك'}[otypeOf(o)] || 'في الطريق لسيارتك', otypeOf(o) === 'delivery' ? 'المندوب في الطريق لك' : 'جهّز نفسك، بنوصلك خلال لحظات', OTYPE[otypeOf(o)]?.[1] || 'car'], ['تم التسليم', 'بالعافية! نشوفك قريب', 'heart']];
   APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="logo-white.png" alt="Local Cafe" style="width:160px;margin:auto"></div></header>
   <div class="status"><div class="card pad" style="text-align:center;display:grid;gap:6px"><div class="mute">رقم طلبك</div><div class="bigno num">${o.no}</div>
   ${o.status === 'cancelled' ? '<span class="pill m" style="margin:auto">تم إلغاء الطلب</span>' : `<div>${esc(st[Math.max(0, i)][1])}</div>`}</div>
   <div class="card pad steps">${st.map((s, k) => `<div class="step ${k < i || o.status === 'delivered' ? 'done' : k === i ? 'now' : ''}"><span class="dot"><i data-lucide="${s[2]}"></i></span><div><b>${s[0]}</b><div class="mute small">${k === 0 ? fmtTime(o.at) : ''}</div></div></div>`).join('')}</div>
-  <div class="card pad car"><span class="cdot" style="background:${(CAR_COLORS.find(c => c[0] === o.car.color) || [, '#ccc'])[1]}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b>${o.car.plate ? ` <span class="plate">${esc(o.car.plate)}</span>` : ''}</div><i data-lucide="car"></i></div>
+  ${otypeOf(o) === 'table' ? `<div class="card pad car"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="card pad car"><i data-lucide="bike"></i><div class="sp"><b>توصيل إلى</b><div class="small">${esc(o.addr || '')}</div></div></div>` : o.car?.type || o.car?.plate ? `<div class="card pad car"><span class="cdot" style="background:${(CAR_COLORS.find(c => c[0] === o.car.color) || [, '#ccc'])[1]}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b>${o.car.plate ? ` <span class="plate">${esc(o.car.plate)}</span>` : ''}</div><i data-lucide="car"></i></div>` : ''}
   <div class="card pad"><ul style="margin:0;padding:0;list-style:none;display:grid;gap:6px">${o.items.map(l => `<li class="row"><b>${l.qty}×</b><span class="sp">${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span>${money(l.qty * l.price)}</li>`).join('')}</ul><div class="tot" style="margin-top:12px"><div class="g" style="border:0;margin:0;padding:0"><span>${o.paid || o.pay === 'bank' ? 'المدفوع' : 'المطلوب عند الاستلام'}</span>${money(o.total)}</div></div></div>
   ${o.pts ? `<div class="pill ok" style="margin:auto"><i data-lucide="star"></i> كسبت ${o.pts} نقطة ولاء</div>` : LP.on && o.status !== 'cancelled' && !o.giftFor && Math.floor((o.total + (o.giftUse || 0)) * LP.rate) > 0 ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="star"></i> تجمع ${Math.floor((o.total + (o.giftUse || 0)) * LP.rate)} نقطة ولاء أول ما تستلم طلبك</div>` : ''}
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
@@ -550,7 +570,7 @@ async function editOrder(id) {
   cart = []; o.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); const sel = i.sel || {};
     if (p) addLine(p, Object.keys(sel).length ? sel : defSel(p), i.qty); else cart.push({key: i.pid + '|' + JSON.stringify(sel), pid: i.pid, name: i.name, opts: i.opts || '', sel, price: i.price, cost: i.cost || 0, qty: i.qty}); });
   cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no};
-  Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || '';
+  Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || ''; ck.otype = otypeOf(o); ck.table = o.table || ''; ck.addr = o.addr || ck.addr; ck.loc = o.loc || '';
   go('menu'); toast('أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»');
 }
 
@@ -832,7 +852,7 @@ function printInv(id) {
   const o = findOrder(id); if (!o) return; const st = S.settings;
   const car = [o.car?.color, o.car?.type, o.car?.plate].filter(Boolean).join(' ');
   const body = `<div class="rcp"><img src="logo-green.png" alt=""><div class="c">${esc(st.name || 'Local Cafe')}</div>${st.vatNo ? `<div class="c small">الرقم الضريبي: ${esc(st.vatNo)}</div>` : ''}<div class="c"><b>فاتورة ضريبية مبسطة</b></div>
-  <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short', timeZone: TZ})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${car ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}
+  <div class="rr"><span>رقم الفاتورة</span><b>${o.no}</b></div><div class="rr"><span>التاريخ</span><span dir="ltr">${new Date(o.at).toLocaleString('en-GB', {dateStyle: 'short', timeStyle: 'short', timeZone: TZ})}</span></div>${o.phone ? `<div class="rr"><span>العميل</span><span dir="ltr">${esc(o.phone)}</span></div>` : ''}${otypeOf(o) ? `<div class="rr"><span>نوع الطلب</span><b>${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' رقم ' + esc(o.table) : ''}</b></div>` : ''}${car && otypeOf(o) !== 'table' ? `<div class="rr"><span>السيارة</span><span>${esc(car)}</span></div>` : ''}${o.addr ? `<div class="rr"><span>العنوان</span><span>${esc(o.addr)}</span></div>` : ''}
   <hr>${o.items.map(l => `<div class="rr"><span>${l.qty}× ${esc(l.name)}${l.opts ? `<small> (${esc(l.opts)})</small>` : ''}</span><span>${omr(l.qty * l.price)}</span></div>`).join('')}<hr>
   <div class="rr"><span>المجموع</span><span>${omr(o.sub)}</span></div>${o.disc ? `<div class="rr"><span>الخصم${o.coupon ? ' ' + esc(o.coupon) : ''}</span><span>-${omr(o.disc)}</span></div>` : ''}${o.giftUse ? `<div class="rr"><span>رصيد هدية</span><span>-${omr(o.giftUse)}</span></div>` : ''}
   <div class="rr"><span>منها ضريبة ${esc(st.vat)}%</span><span>${omr(o.vat)}</span></div><div class="rr big"><span>الإجمالي</span><b>${omr(o.total)} ر.ع</b></div><div class="rr"><span>طريقة الدفع</span><span>${PAY[o.pay] || ''}</span></div>${o.status === 'cancelled' ? '<div class="c"><b>ملغية</b></div>' : ''}
@@ -873,8 +893,8 @@ function orderCard(o) {
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
   const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : 'روح للسيارة، استلم المبلغ، وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
     : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية · مدفوع ✓</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ر.ع)` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ر.ع` : ' شي'}</small></span></div>` : '';
-  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</span></div>
-  ${o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
+  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span><span class="sp"></span><span class="mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</span></div>
+  ${otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
   <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
@@ -1372,6 +1392,9 @@ function vSettings() {
   
   <button class="btn pri">حفظ الإعدادات</button></form>
   <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="linkbox"><code>${esc(baseURL() + '#menu')}</code><button class="btn sm" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i></button></div></div>
+  ${isOwner() ? `<form id="otf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="list-checks"></i> أنواع الطلب للزبائن</h3><p class="mute small" style="margin:0">الزبون يختار منها أول ما يفتح المنيو</p>
+  <label class="chk"><input type="checkbox" name="oCar" ${st.oCar !== false ? 'checked' : ''}> طلب من السيارة</label><label class="chk"><input type="checkbox" name="oTable" ${st.oTable !== false ? 'checked' : ''}> طلب من الطاولة</label><label class="chk"><input type="checkbox" name="oDelivery" ${st.oDelivery ? 'checked' : ''}> توصيل خارجي</label>
+  <button class="btn pri">حفظ أنواع الطلب</button></form>` : ''}
   ${isOwner() ? `<form id="payf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="wallet"></i> طرق الدفع للزبائن</h3><p class="mute small" style="margin:0">اختر الطرق اللي تظهر للزبون في السلة</p>
   <label class="chk"><input type="checkbox" name="payCash" ${st.payCash !== false ? 'checked' : ''}> نقدي عند الاستلام</label><label class="chk"><input type="checkbox" name="payCard" ${st.payCard !== false ? 'checked' : ''}> شبكة عند الاستلام</label><label class="chk"><input type="checkbox" name="payBank" ${st.payBank ? 'checked' : ''}> تحويل بنكي (الزبون يرفق الإيصال)</label>
   <div class="grid2"><label class="f">اسم صاحب الحساب<input class="in" name="bankHolder" value="${esc(st.bankHolder || '')}"></label><label class="f">البنك<input class="in" name="bankName" value="${esc(st.bankName || '')}" placeholder="بنك مسقط"></label></div>
@@ -1387,6 +1410,7 @@ function afterStaff(r) {
   labelTables();
   if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => toast('تم الحفظ')).catch(fail); };
   if (r === 'dashboard') drawChart();
+  if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#payf')) $('#payf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {payCash: !!d.payCash, payCard: !!d.payCard, payBank: !!d.payBank, bankHolder: d.bankHolder.trim(), bankName: d.bankName.trim(), bankPhone: d.bankPhone.trim(), bankAcct: d.bankAcct.trim()};
     if (!v.payCash && !v.payCard && !v.payBank && !S.settings.payOnline) return toast('فعّل طريقة دفع وحدة على الأقل'); if (v.payBank && !v.bankHolder && !v.bankPhone && !v.bankAcct) return toast('اكتب بيانات الحساب البنكي'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
@@ -1397,7 +1421,7 @@ function afterStaff(r) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
+  const t = e.target.closest('[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
   if (d.add) { e.stopPropagation(); addToCart(d.add); renderMenuKeep(); return; }
@@ -1407,6 +1431,7 @@ document.addEventListener('click', e => {
   if (d.cat) { const sec = $('#sec-' + CSS.escape(d.cat)); if (sec) scrollTo({top: sec.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth'}); return; }
   if (d.copy) return copy(d.copy);
   if (d.color) { ck.color = d.color; document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s === t)); return; }
+  if (d.ot2) { ck.otype = d.ot2; try { localStorage.setItem('lc.otype', d.ot2); } catch (e) {} checkout(); return; }
   if (d.cpay) { ck.cpay = d.cpay; try { localStorage.setItem('lc.cpay', d.cpay); } catch (e) {} document.querySelectorAll('#cpaySeg button').forEach(b => b.classList.toggle('on', b === t)); checkout(); return; }
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
@@ -1427,6 +1452,7 @@ document.addEventListener('click', e => {
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
+    otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
     'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
     'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
     receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
