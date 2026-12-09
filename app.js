@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796845282';
+import {DICT} from './i18n-dict.js?v=1796845540';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -840,7 +840,7 @@ async function giftImage(g) {
   x.font = F(600, 46); x.textAlign = 'center'; let m = g.msg || 'قهوتك علينا ☕'; while (x.measureText(m).width > W * .38 && m.length > 3) m = m.slice(0, -2) + '…'; x.fillText(m, W * (.61 + .19), H * .6);
   x.font = F(700, 46); x.textAlign = 'right'; x.fillText('الكود', W * (1 - .038), H * .86);
   x.font = F(800, 56); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText(String(g.code).split('').join(String.fromCharCode(8202)), W * (.572 + .153), H * (.818 + .043));
-  try { await loadQR(); const q = qrcode(0, 'M'); q.addData(baseURL() + '#gift-' + g.code); q.make(); const n = q.getModuleCount(), bx = W * .21, by = H * .6, bs = W * .18, pad = bs * .08, cs = (bs - pad * 2) / n;
+  try { await loadQR(); const q = qrcode(0, 'M'); q.addData(baseURL() + '#gift-' + g.code); q.make(); const n = q.getModuleCount(), bx = W * .074, by = H * .63, bs = W * .16, pad = bs * .08, cs = (bs - pad * 2) / n;
     x.fillStyle = '#fff'; x.beginPath(); x.roundRect(bx, by, bs, bs, bs * .08); x.fill(); x.fillStyle = '#0f2a44';
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(bx + pad + c * cs, by + pad + r * cs, Math.ceil(cs), Math.ceil(cs)); } catch (e) {}
   if (giftDead(g)) { x.fillStyle = 'rgba(8,18,30,.55)'; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H / 2); x.rotate(-.18); x.strokeStyle = '#e04b4b'; x.lineWidth = 14; x.strokeRect(-430, -140, 860, 280); x.fillStyle = '#ff6b6b'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = F(800, 130); x.fillText(g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة', 0, -22); x.font = F(700, 56); x.fillText('غير صالحة', 0, 88); x.restore(); }
