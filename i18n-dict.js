@@ -1,5 +1,9 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "حمّل": "Download",
+  "حمّل PDF": "Download PDF",
+  "انسخ الرابط": "Copy link",
+  "تعذّر إنشاء الملف": "Could not create the file",
   "المنتهية": "Finished",
   "آخر": "last",
   "لوحة التحكم": "Dashboard",

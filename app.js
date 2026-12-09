@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796842478';
+import {DICT} from './i18n-dict.js?v=1796842781';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -330,6 +330,23 @@ function closeSheet() { $('#layer').innerHTML = ''; }
 const sh = (title, x = '') => `<div class="sheet-h"><h2>${title}</h2>${x}<button class="btn icon ghost" data-close aria-label="إغلاق"><i data-lucide="x"></i></button></div>`;
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('تم النسخ'); } catch (e) { toast('انسخ الرابط يدوياً'); } }
 let qrLib = null; const loadQR = () => qrLib || (qrLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }));
+/* Print-ready QR: a vector PDF (A4) drawn with plain rectangles, so it stays sharp at any size. */
+async function qrPDF(text, file) {
+  await loadQR(); const g = qrcode(0, 'H'); g.addData(text); g.make();
+  const n = g.getModuleCount(), W = 595.28, H = 841.89, size = 400, cell = size / n, x0 = (W - size) / 2, y0 = (H - size) / 2 + 30;
+  let d = '0 0 0 rg\n';
+  for (let r = 0; r < n; r++) { let c = 0; while (c < n) { if (!g.isDark(r, c)) { c++; continue; } let e = c; while (e < n && g.isDark(r, e)) e++; d += `${(x0 + c * cell).toFixed(3)} ${(y0 + size - (r + 1) * cell).toFixed(3)} ${((e - c) * cell).toFixed(3)} ${cell.toFixed(3)} re\n`; c = e; } }
+  d += 'f\n';
+  const name = String(S.settings.name || '').replace(/[^\x20-\x7e]/g, '').trim().replace(/[()\\]/g, '');
+  const t = (str, sz, y) => `BT /F1 ${sz} Tf ${((W - str.length * sz * .55) / 2).toFixed(2)} ${y} Td (${str}) Tj ET\n`;
+  if (name) d += t(name.toUpperCase(), 30, (y0 + size + 50).toFixed(2));
+  d += '0.35 0.35 0.35 rg\n' + t('SCAN TO ORDER', 16, (y0 - 40).toFixed(2));
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`, `<< /Length ${d.length} >>\nstream\n${d}endstream`, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
+  let pdf = '%PDF-1.4\n'; const off = [];
+  objs.forEach((o, i) => { off.push(pdf.length); pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xr = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pdf], {type: 'application/pdf'})); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
 function qr(el, text) { if (!el) return; if (typeof qrcode === 'undefined') { loadQR().then(() => el.isConnected && qr(el, text)).catch(() => {}); return; } try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 6, margin: 0}).replace(/fill="black"/g, 'fill="#1d4e75"'); } catch (e) { el.textContent = ''; } }
 const waLink = (phone, text) => `https://wa.me/${phoneIntl(phone)}?text=${encodeURIComponent(text)}`;
 const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o.no).replace(/\{car\}/g, otypeOf(o) === 'table' ? 'طاولة ' + (o.table || '') : otypeOf(o) === 'delivery' ? (o.addr || '') : [o.car?.color, o.car?.type].filter(Boolean).join(' '));
@@ -1562,7 +1579,7 @@ function vSettings() {
   <p class="mute small" style="margin:0">المتغيرات: {name} اسم الزبون · {no} رقم الطلب · {car} السيارة</p>
   
   <button class="btn pri">حفظ الإعدادات</button></form>
-  <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="linkbox"><code>${esc(baseURL() + '#menu')}</code><button class="btn sm" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i></button></div></div>
+  <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>
   <form id="brf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="image"></i> صفحة الترحيب</h3><p class="mute small" style="margin:0">أول صفحة يشوفها الزبون بعد ما يمسح الباركود</p>
   <div class="brand-prev"><span class="ph round">${brandV('logo') ? `<img src="${brandV('logo')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>الشعار</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('logo') ? 'تغيير' : 'رفع الشعار'}<input type="file" accept="image/*" id="brLogo" hidden></label>${brandV('logo') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="logo">حذف</button>' : ''}</span></div>
   <div class="brand-prev"><span class="ph">${brandV('bg') ? `<img src="${brandV('bg')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>صورة الخلفية</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('bg') ? 'تغيير' : 'رفع الخلفية'}<input type="file" accept="image/*" id="brBg" hidden></label>${brandV('bg') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="bg">حذف</button>' : ''}</span></div>
@@ -1635,7 +1652,7 @@ document.addEventListener('click', e => {
   if (d.giftShare) return giftShare(S.gifts.find(g => g.code === d.giftShare));
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
