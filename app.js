@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796842051';
+import {DICT} from './i18n-dict.js?v=1796842244';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1005,7 +1005,7 @@ function vOrders() {
   return PH('الطلبات', 'التنبيه الصوتي يعمل دائماً، أي طلب جديد يرن مباشرة',
     `<div class="row">${soundLocked() ? '<button class="btn acc" data-act="sound"><i data-lucide="bell"></i> اضغط لتشغيل الصوت</button>' : '<span class="pill ok"><i data-lucide="bell-ring"></i> الصوت يعمل</span>'}${pg && can('gifts') ? `<a class="btn" href="#gifts"><i data-lucide="gift"></i> هدايا بانتظار التفعيل (${pg})</a>` : ''}${can('pos') ? '<a class="btn pri" href="#pos"><i data-lucide="plus"></i> طلب من الكاشير</a>' : ''}</div>`) +
   `<div class="row" style="margin-bottom:14px"><div class="seg" id="ordSeg"><button class="${ordFilter === 'active' ? 'on' : ''}" data-of="active">النشطة (${act.length})</button><button class="${ordFilter === 'done' ? 'on' : ''}" data-of="done">منتهية اليوم (${done.length})</button></div></div>
-  ${list.length ? `<div class="board">${list.map(orderCard).join('')}</div>` : `<div class="card empty"><i data-lucide="coffee"></i><div>${ordFilter === 'active' ? 'لا توجد طلبات نشطة. أول ما يطلب أحد بيرن الجهاز.' : 'لا شيء بعد'}</div></div>`}`;
+  ${list.length ? `<div class="board ob">${list.map(orderCard).join('')}</div>` : `<div class="card empty"><i data-lucide="coffee"></i><div>${ordFilter === 'active' ? 'لا توجد طلبات نشطة. أول ما يطلب أحد بيرن الجهاز.' : 'لا شيء بعد'}</div></div>`}`;
 }
 function expected(o) {
   let sub = 0;
@@ -1026,7 +1026,7 @@ function orderCard(o) {
   <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || o.pay === 'gift') && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   ${(next && !(o.giftFor && !o.paid)) || (o.phone && !['delivered', 'cancelled'].includes(o.status)) ? `<div class="ordact">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}</div>` : ''}
-  <div class="ordtools">${['delivered', 'cancelled'].includes(o.status) ? `<button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة" title="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}${o.giftFor && isOwner() ? `${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button>` : ''}<button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></div></article>`;
+  <div class="ordtools">${['delivered', 'cancelled'].includes(o.status) ? `<button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة" title="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}${o.giftFor && isOwner() ? `${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button>` : ''}<button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
 }
 
 /* ---------- sales & daily close ---------- */
