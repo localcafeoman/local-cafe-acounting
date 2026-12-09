@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796786818';
+import {DICT} from './i18n-dict.js?v=1796788010';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -98,6 +98,10 @@ function bankBox() {
   return `<div class="card pad bankbox"><b><i data-lucide="landmark"></i> حوّل المبلغ على:</b>${rows.map(([k, v]) => `<div class="row"><span class="mute small sp">${k}</span><b dir="auto">${esc(v)}</b>${/\d{5}/.test(v) ? `<button type="button" class="btn sm icon ghost" data-copy="${esc(v)}" aria-label="نسخ"><i data-lucide="copy"></i></button>` : ''}</div>`).join('') || '<p class="mute small" style="margin:0">ما أضاف المقهى بيانات الحساب بعد</p>'}
   <label class="f"><span>إيصال التحويل <b class="req">*</b></span><span class="upl ${receipt ? 'has' : ''}">${receipt ? `<img src="${receipt}" alt="">` : '<i data-lucide="upload"></i> أرفق صورة الإيصال'}<input type="file" accept="image/*" id="rcpt" hidden></span></label></div>`;
 }
+/* Shrink a chosen photo in the phone before saving it (no file storage on the free plan). */
+function readImg(file, max, type, q, done) {
+  const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); const x = c.getContext('2d'); if (type === 'image/jpeg') { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(im, 0, 0, c.width, c.height); done(c.toDataURL(type, q)); }; im.onerror = () => toast('الصورة غير صالحة'); im.src = r.result; }; r.readAsDataURL(file);
+}
 function readReceipt(file, done) {
   const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1000 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); done(c.toDataURL('image/jpeg', .6)); }; im.onerror = () => toast('الصورة غير صالحة'); im.src = r.result; }; r.readAsDataURL(file);
 }
@@ -134,6 +138,12 @@ const MENU_KEY = 'lc.menu.v1';
 try { const m = JSON.parse(localStorage.getItem(MENU_KEY) || 'null'); if (m && m.products?.length) { S.settings = {...DEF_SETTINGS, ...m.settings}; S.cats = m.cats; S.products = m.products; ready.menu = true; } } catch (e) {}
 let mcT = 0; const saveMenu = () => { trRe = null; clearTimeout(mcT); mcT = setTimeout(() => { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products})); } catch (e) { try { localStorage.setItem(MENU_KEY, JSON.stringify({settings: S.settings, cats: S.cats, products: S.products.map(p => ({...p, img: ''}))})); } catch (e2) {} } }, 800); };
 let liveMenu = false;
+/* Landing page look (logo + background photo), kept in its own doc so the menu data stays light. */
+const BRAND_KEY = 'lc.brand.v1';
+S.brand = {}; try { S.brand = JSON.parse(localStorage.getItem(BRAND_KEY) || '{}') || {}; } catch (e) {}
+let liveBrand = false;
+const saveBrand = () => { try { localStorage.setItem(BRAND_KEY, JSON.stringify(S.brand)); } catch (e) {} };
+F.onSnapshot(F.doc(db, 'settings', 'brand'), d => { if (d.metadata.fromCache && !d.exists()) return; liveBrand = true; S.brand = d.data() || {}; saveBrand(); soon(); }, () => {});
 const LP_DEF = {on: true, rate: 10, redeemPts: 100, redeemVal: 1};
 let LP = {...LP_DEF};
 F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { LP = {...LP_DEF, ...(d.data() || {})}; soon(); }, () => {});
@@ -145,7 +155,8 @@ const restVal = v => { if (!v) return null; if ('stringValue' in v) return v.str
 const restObj = f => { const o = {}; for (const k in (f || {})) o[k] = restVal(f[k]); return o; };
 const restDoc = d => ({...restObj(d.fields), id: d.name.split('/').pop()});
 const byOrd = (a, b) => (a.ord ?? 0) - (b.ord ?? 0);
-if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m]) => {
+if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m, b]) => {
+  if (!liveBrand && b && b.fields) { S.brand = restObj(b.fields); saveBrand(); soon(); }
   if (liveMenu) return;
   if (!p || !p.documents) return;
   S.products = p.documents.map(restDoc).sort(byOrd);
@@ -351,7 +362,7 @@ function render() {
   if (r.startsWith('coupon-')) return openCoupon(r.slice(7));
   if (r.startsWith('gift-')) return renderGift(r.slice(5));
   if (r.startsWith('track-')) return renderTrack(r.slice(6));
-  if (r === 'menu') { posMode = false; return ready.menu ? renderMenu() : renderSplash(); }
+  if (r === 'menu') { posMode = false; return !ready.menu ? renderSplash() : !otAsked && !editing ? renderLanding() : renderMenu(); }
   if (!ready.auth) return renderSplash();
   if (r === '') return me ? go(firstPage()) : renderLogin();
   if (staffRoutes.includes(r) && me) return renderStaff(r);
@@ -399,6 +410,54 @@ function bestSellers() {
 
 function greeting() { const h = new Date().getHours(); return h >= 4 && h < 12 ? ['sun', 'صباح القهوة'] : h < 17 ? ['sun', 'يومك أحلى مع قهوة'] : h < 19 ? ['sunset', 'عصرية قهوة؟'] : ['moon', 'مساء الخير']; }
 
+/* Landing page: the first thing a customer sees after scanning the QR. Everything on it is set in Settings. */
+const SVG = (d, extra = '') => `<svg viewBox="0 0 24 24" width="24" height="24" ${extra}>${d}</svg>`;
+const SOC_IC = {
+  whatsapp: SVG('<path d="M3.6 20.4l1.2-4a8.6 8.6 0 1 1 3.3 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9.2 7.6c-.5 0-1.1.6-1.1 1.5 0 2.9 3.6 6.6 6.8 6.6.9 0 1.5-.6 1.5-1.2l-.1-.6-1.9-.9-.9 1c-1.4-.5-2.6-1.7-3.1-3.1l.9-.9-.8-2z" fill="currentColor"/>'),
+  tiktok: SVG('<path d="M14.5 3c.3 2.3 1.8 3.9 4.2 4.1v2.8c-1.5 0-2.9-.4-4.1-1.2v5.9a5.3 5.3 0 1 1-5.3-5.3c.3 0 .6 0 .9.1v2.9a2.5 2.5 0 1 0 1.6 2.3V3z" fill="currentColor"/>'),
+  snap: SVG('<path d="M12 3.2c2.9 0 4.8 2.1 4.8 4.9v2.2c.6.2 1.3-.4 1.7.1.4.5-.5 1-1.4 1.4.3 1.6 1.7 3 3.4 3.5-.2.6-1.3.8-2 .9-.2.4-.1 1-.5 1.1-.7.1-1.5-.2-2.4.2-.9.4-1.8 1.4-3.6 1.4s-2.7-1-3.6-1.4c-.9-.4-1.7-.1-2.4-.2-.4-.1-.3-.7-.5-1.1-.7-.1-1.8-.3-2-.9 1.7-.5 3.1-1.9 3.4-3.5-.9-.4-1.8-.9-1.4-1.4.4-.5 1.1.1 1.7-.1V8.1c0-2.8 1.9-4.9 4.8-4.9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>'),
+  x: SVG('<path d="M4 4h4.6l11.4 16h-4.6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M19.6 4l-6.4 7.2M4.4 20l6.4-7.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>')
+};
+const handle = v => String(v || '').trim().replace(/^@/, '').replace(/\s+/g, '');
+const isURL = v => /^https?:\/\//i.test(String(v || '').trim());
+/* [setting, label, icon, link builder, input hint] */
+const SOC = [
+  ['socWa', 'واتساب', 'whatsapp', v => 'https://wa.me/' + phoneIntl(v), 'رقم الواتساب 9XXXXXXX'],
+  ['socIg', 'انستقرام', 'instagram', v => isURL(v) ? v.trim() : 'https://instagram.com/' + handle(v), 'اسم الحساب أو الرابط'],
+  ['socMap', 'موقع الكافيه', 'map-pin', v => isURL(v) ? v.trim() : 'https://maps.google.com/?q=' + encodeURIComponent(v.trim()), 'رابط خرائط قوقل'],
+  ['socTt', 'تيك توك', 'tiktok', v => isURL(v) ? v.trim() : 'https://www.tiktok.com/@' + handle(v), 'اسم الحساب أو الرابط'],
+  ['socSnap', 'سناب شات', 'snap', v => isURL(v) ? v.trim() : 'https://www.snapchat.com/add/' + handle(v), 'اسم الحساب أو الرابط'],
+  ['socX', 'إكس (تويتر)', 'x', v => isURL(v) ? v.trim() : 'https://x.com/' + handle(v), 'اسم الحساب أو الرابط']
+];
+const socIcon = ic => SOC_IC[ic] || `<i data-lucide="${ic}"></i>`;
+const LAND_IC = {table: 'armchair', car: 'car-front', delivery: 'bike'};
+function renderLanding() {
+  const st = S.settings; const b = S.brand || {};
+  document.title = st.name || 'Local Cafe';
+  const types = ['table', 'car', 'delivery'].filter(k => oTypes().includes(k));
+  const soc = SOC.filter(x => String(st[x[0]] || '').trim());
+  APP.html = `<div class="land">
+  <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
+   ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
+   <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
+   ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
+   <svg class="lwave" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 44C110 8 230 74 400 26V70H0z" fill="#f4efe6"/><path d="M0 44C110 8 230 74 400 26" fill="none" stroke="#c9a45c" stroke-width="3"/><path d="M0 32C120 -2 240 62 400 13" fill="none" stroke="#c9a45c" stroke-width="1.3" opacity=".75"/></svg>
+  </header>
+  <main class="lbody">
+   ${types.map(k => `<button type="button" class="lbtn" data-land="${k}"><span class="lic"><i data-lucide="${LAND_IC[k]}"></i></span><b>${OTYPE[k][0]}</b><i data-lucide="chevron-left"></i></button>`).join('')}
+   <button type="button" class="lbtn" data-land="gift"><span class="lic"><i data-lucide="gift"></i></span><b>أهدِ صديق</b><i data-lucide="chevron-left"></i></button>
+   ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
+  </main>
+  <div class="lfoot"></div></div>`;
+  icons();
+}
+function landPick(k) {
+  otAsked = true;
+  if (k !== 'gift') { ck.otype = k; try { localStorage.setItem('lc.otype', k); } catch (e) {} }
+  render(); scrollTo(0, 0);
+  if (k === 'gift') setTimeout(giftBuy, 60);
+}
+
 function renderMenu(bannerText) {
   document.title = S.settings.name || 'Local Cafe';
   if (!posMode && !editing && !otAsked && oTypes().length > 1 && !$('#layer .sheet')) { otAsked = true; setTimeout(() => pickType(), 400); }
@@ -410,7 +469,7 @@ function renderMenu(bannerText) {
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
-   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-green.png" alt="Local Cafe"><p>${esc(S.settings.tagline)}</p>
+   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="logo-green.png" alt="Local Cafe"${posMode ? '' : ' data-act="home" style="cursor:pointer"'}><p>${esc(S.settings.tagline)}</p>
     <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
@@ -1492,10 +1551,12 @@ function empForm(id) {
 }
 
 /* ---------- settings ---------- */
+let brEdit = {}; /* logo/background picked but not saved yet */
+const brandV = k => k in brEdit ? brEdit[k] : (S.brand || {})[k] || '';
 function vSettings() {
   const st = S.settings;
   return PH('الإعدادات', 'بيانات الكافيه، رسائل الواتساب، ورمز QR للمنيو') +
-  `<div class="dgrid"><form id="sf" class="card pad sec" novalidate style="margin:0">
+  `<div class="dgrid"><form id="sf" class="card pad sec" novalidate style="margin:0;align-content:start">
   <div class="grid2"><label class="f">اسم الكافيه<input class="in" name="name" value="${esc(st.name)}"></label><label class="f">نسبة الضريبة %<input class="in" name="vat" inputmode="decimal" dir="ltr" value="${esc(st.vat)}"></label></div>
   <div class="grid2"><label class="f">العبارة تحت الشعار<input class="in" name="tagline" value="${esc(st.tagline)}"></label><label class="f">الرقم الضريبي (يظهر في الفاتورة)<input class="in" name="vatNo" dir="ltr" value="${esc(st.vatNo || '')}"></label></div>
   <label class="f">رسالة استلام الطلب (واتساب)<textarea class="in" name="msgNew">${esc(st.msgNew)}</textarea></label>
@@ -1504,6 +1565,13 @@ function vSettings() {
   
   <button class="btn pri">حفظ الإعدادات</button></form>
   <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="linkbox"><code>${esc(baseURL() + '#menu')}</code><button class="btn sm" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i></button></div></div>
+  <form id="brf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="image"></i> صفحة الترحيب</h3><p class="mute small" style="margin:0">أول صفحة يشوفها الزبون بعد ما يمسح الباركود</p>
+  <div class="brand-prev"><span class="ph round">${brandV('logo') ? `<img src="${brandV('logo')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>الشعار</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('logo') ? 'تغيير' : 'رفع الشعار'}<input type="file" accept="image/*" id="brLogo" hidden></label>${brandV('logo') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="logo">حذف</button>' : ''}</span></div>
+  <div class="brand-prev"><span class="ph">${brandV('bg') ? `<img src="${brandV('bg')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>صورة الخلفية</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('bg') ? 'تغيير' : 'رفع الخلفية'}<input type="file" accept="image/*" id="brBg" hidden></label>${brandV('bg') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="bg">حذف</button>' : ''}</span></div>
+  <label class="f">سطر تحت الاسم (اختياري)<input class="in" name="name2" value="${esc(st.name2 || '')}" placeholder="LOCAL CAFE"></label>
+  <p class="mute small" style="margin:0">اسم الكافيه والعبارة تحت الشعار من البطاقة الأولى. حسابات التواصل (اترك الفارغ يختفي):</p>
+  ${SOC.map(([k, l, ic, f, ph]) => `<label class="f">${l}<input class="in" name="${k}" dir="ltr" value="${esc(st[k] || '')}" placeholder="${ph}"></label>`).join('')}
+  <button class="btn pri">حفظ صفحة الترحيب</button> <a class="btn" href="#menu" target="_blank"><i data-lucide="eye"></i> معاينة</a></form>
   ${isOwner() ? `<form id="otf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="list-checks"></i> أنواع الطلب للزبائن</h3><p class="mute small" style="margin:0">الزبون يختار منها أول ما يفتح المنيو</p>
   <label class="chk"><input type="checkbox" name="oCar" ${st.oCar !== false ? 'checked' : ''}> طلب من السيارة</label><label class="chk"><input type="checkbox" name="oTable" ${st.oTable !== false ? 'checked' : ''}> طلب من الطاولة</label><label class="chk"><input type="checkbox" name="oDelivery" ${st.oDelivery ? 'checked' : ''}> توصيل خارجي</label>
   <button class="btn pri">حفظ أنواع الطلب</button></form>` : ''}
@@ -1525,6 +1593,16 @@ function afterStaff(r) {
   if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#payf')) $('#payf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {payCash: !!d.payCash, payCard: !!d.payCard, payBank: !!d.payBank, bankHolder: d.bankHolder.trim(), bankName: d.bankName.trim(), bankPhone: d.bankPhone.trim(), bankAcct: d.bankAcct.trim()};
     if (!v.payCash && !v.payCard && !v.payBank && !S.settings.payOnline) return toast('فعّل طريقة دفع وحدة على الأقل'); if (v.payBank && !v.bankHolder && !v.bankPhone && !v.bankAcct) return toast('اكتب بيانات الحساب البنكي'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
+  if (r === 'settings' && $('#brf')) {
+    const pick = (id, k, max, type, q) => { const i = $(id); if (i) i.onchange = () => { const f = i.files[0]; if (f) readImg(f, max, type, q, u => { brEdit[k] = u; render(); toast('اضغط حفظ صفحة الترحيب'); }); }; };
+    pick('#brLogo', 'logo', 360, 'image/png', 1); pick('#brBg', 'bg', 1200, 'image/jpeg', .72);
+    $('#brf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {name2: (d.name2 || '').trim()}; SOC.forEach(([k]) => v[k] = (d[k] || '').trim());
+      try {
+        if (Object.keys(brEdit).length) { const b = {logo: brandV('logo'), bg: brandV('bg')}; await F.setDoc(F.doc(db, 'settings', 'brand'), b); S.brand = b; brEdit = {}; saveBrand(); audit('تعديل', 'شعار وخلفية صفحة الترحيب'); }
+        await put('settings', 'main', v); toast('تم الحفظ'); render();
+      } catch (er) { fail(er); }
+    };
+  }
   if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'audit') { bindRange('auR', au); const i = $('#auQ'); if (i) i.oninput = () => { au.q = i.value; const pos = i.selectionStart; render(); const j = $('#auQ'); j.focus(); j.setSelectionRange(pos, pos); }; const w = $('#auW'); if (w) w.onchange = () => { au.who = w.value; render(); }; }
@@ -1534,9 +1612,10 @@ function afterStaff(r) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
+  const t = e.target.closest('[data-land],[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
+  if (d.land) return landPick(d.land);
   if (d.add) { e.stopPropagation(); addToCart(d.add); renderMenuKeep(); return; }
   if (d.line) { changeLine(d.line, +d.d); cartCount() ? checkout() : closeSheet(); renderMenuKeep(); return; }
   if (d.open) return itemSheet(d.open);
@@ -1558,7 +1637,7 @@ document.addEventListener('click', e => {
   if (d.giftShare) return giftShare(S.gifts.find(g => g.code === d.giftShare));
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),

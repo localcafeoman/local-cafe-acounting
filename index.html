@@ -20,12 +20,12 @@
   var id = document.querySelector('meta[name=fb-project]').content;
   var b = 'https://firestore.googleapis.com/v1/projects/' + id + '/databases/(default)/documents/';
   var g = function (u) { return fetch(b + u).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }); };
-  window.__menuP = Promise.all([g('products?pageSize=300'), g('cats?pageSize=100'), g('settings/main')]);
+  window.__menuP = Promise.all([g('products?pageSize=300'), g('cats?pageSize=100'), g('settings/main'), g('settings/brand')]);
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796786818">
-<link rel="modulepreload" href="i18n-dict.js?v=1796786818">
+<link rel="modulepreload" href="app.js?v=1796788010">
+<link rel="modulepreload" href="i18n-dict.js?v=1796788010">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -366,12 +366,36 @@ textarea.in{min-height:80px;resize:vertical}
 .linkbox{display:flex;gap:8px;align-items:center;padding:8px 8px 8px 12px;border-radius:13px;background:var(--paper2);border:1px dashed var(--line);direction:ltr}
 .linkbox code{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
 .perm{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:4px 12px}
+
+/* customer landing page (first screen after the QR scan) */
+.land{min-height:100dvh;display:flex;flex-direction:column;background:linear-gradient(180deg,#f4efe6 55%,#e9e2d6);color:#1d2b3d;overflow:hidden}
+.lhero{position:relative;min-height:46dvh;display:grid;place-items:center;align-content:center;gap:10px;text-align:center;padding:calc(env(safe-area-inset-top) + 64px) 22px 90px;color:#fff;background:#1f3349 center/cover no-repeat}
+.lhero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(10 25 45/.18),rgb(10 25 45/.55))}
+.lhero.nobg{background:radial-gradient(120% 90% at 80% 0%,#3a5571 0%,#22364d 55%,#1a2a3d 100%)}
+.lhero>*{position:relative;z-index:1}
+.lhero .langfloat{position:absolute;top:calc(env(safe-area-inset-top) + 14px);inset-inline-end:16px;z-index:2;background:rgb(255 255 255/.92);color:#1d2b3d;border:1px solid #c9a45c}
+.lbadge{width:118px;height:118px;border-radius:50%;padding:6px;background:#fff;box-shadow:0 10px 28px -8px rgb(0 0 0/.45),0 0 0 3px rgb(201 164 92/.85);overflow:hidden}
+.lbadge img{width:100%;height:100%;object-fit:contain;border-radius:50%}
+.lhero h1{margin:4px 0 0;font:700 clamp(30px,9vw,44px)/1.15 "El Messiri",serif;text-shadow:0 3px 14px rgb(0 0 0/.45)}
+.lname2{display:flex;align-items:center;gap:12px;font:600 19px "El Messiri",serif;color:#f1e3c4;text-shadow:0 2px 8px rgb(0 0 0/.4)}.lname2::before,.lname2::after{content:"";width:46px;height:1px;background:#c9a45c}
+.lhero p{margin:2px 0 0;font-size:16px;color:#f6efe2;text-shadow:0 2px 10px rgb(0 0 0/.5);max-width:34ch}
+.lwave{position:absolute!important;left:0;right:0;bottom:-1px;width:100%;height:70px;display:block;z-index:1}
+.lbody{flex:1;display:grid;align-content:start;gap:16px;padding:26px 22px 10px;max-width:520px;width:100%;margin:0 auto}
+.lbtn{display:flex;align-items:center;gap:14px;width:100%;min-height:76px;padding:0 18px;border-radius:24px;border:1.5px solid #d4b779;background:linear-gradient(180deg,#fbf8f2,#f1ebe0);box-shadow:0 10px 22px -14px rgb(60 45 20/.45),inset 0 1px 0 #fff;color:#1d2b3d;font:700 19px "IBM Plex Sans Arabic",sans-serif;text-align:start;cursor:pointer;transition:transform .15s}
+.lbtn:active{transform:scale(.98)}
+.lbtn .lic{width:52px;height:44px;display:grid;place-items:center;border-inline-end:1px solid #d9c49a;padding-inline-end:10px;color:#b88a3e}.lbtn .lic svg{width:30px;height:30px;stroke-width:1.7}
+.lbtn b{flex:1}.lbtn>svg{width:22px;height:22px;color:#b88a3e}
+.lsoc{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:10px}
+.lsoc::before,.lsoc::after{content:"";flex:1;max-width:70px;height:1px;background:linear-gradient(90deg,transparent,#c9a45c,transparent)}
+.lsoc a{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#3a5068,#1d2d40);color:#e3c27e;box-shadow:0 0 0 2px #c9a45c,0 8px 16px -6px rgb(0 0 0/.5)}.lsoc a svg{width:24px;height:24px}
+.lfoot{height:80px;margin-top:auto;background:radial-gradient(140% 100% at 20% 100%,#2c4258,#1a2a3d);clip-path:ellipse(85% 100% at 50% 100%);border-top:2px solid #c9a45c}
+.brand-prev{display:flex;align-items:center;gap:12px}.brand-prev .ph{width:72px;height:72px;border-radius:14px;border:1px dashed var(--line);display:grid;place-items:center;overflow:hidden;background:var(--paper2);flex:none}.brand-prev .ph img{width:100%;height:100%;object-fit:cover}.brand-prev .ph.round{border-radius:50%;background:#fff}.brand-prev .ph.round img{object-fit:contain}
 </style>
 </head>
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796786818"></script>
-<script type="module" src="app.js?v=1796786818"></script>
+<script src="icons.js?v=1796788010"></script>
+<script type="module" src="app.js?v=1796788010"></script>
 </body>
 </html>
