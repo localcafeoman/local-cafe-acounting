@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796788010';
+import {DICT} from './i18n-dict.js?v=1796788714';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -441,7 +441,6 @@ function renderLanding() {
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
    <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
    ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
-   <svg class="lwave" viewBox="0 0 400 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 44C110 8 230 74 400 26V70H0z" fill="#f4efe6"/><path d="M0 44C110 8 230 74 400 26" fill="none" stroke="#c9a45c" stroke-width="3"/><path d="M0 32C120 -2 240 62 400 13" fill="none" stroke="#c9a45c" stroke-width="1.3" opacity=".75"/></svg>
   </header>
   <main class="lbody">
    ${types.map(k => `<button type="button" class="lbtn" data-land="${k}"><span class="lic"><i data-lucide="${LAND_IC[k]}"></i></span><b>${OTYPE[k][0]}</b><i data-lucide="chevron-left"></i></button>`).join('')}
