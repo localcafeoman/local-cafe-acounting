@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796843909';
+import {DICT} from './i18n-dict.js?v=1796844334';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -330,6 +330,31 @@ function closeSheet() { $('#layer').innerHTML = ''; }
 const sh = (title, x = '') => `<div class="sheet-h"><h2>${title}</h2>${x}<button class="btn icon ghost" data-close aria-label="إغلاق"><i data-lucide="x"></i></button></div>`;
 async function copy(t) { try { await navigator.clipboard.writeText(t); toast('تم النسخ'); } catch (e) { toast('انسخ الرابط يدوياً'); } }
 let qrLib = null; const loadQR = () => qrLib || (qrLib = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'qrcode.js'; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }));
+/* Camera scanner for gift cards: the phone's own detector when it has one, otherwise jsQR (loaded only when needed). */
+let scanStream = null;
+const stopScan = () => { if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; } };
+async function giftScan() {
+  if (!navigator.mediaDevices?.getUserMedia) return toast('الكاميرا غير متاحة على هذا الجهاز، اكتب الكود');
+  sheet(`${sh('امسح باركود الهدية')}<div class="sec"><div style="position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:1"><video id="scv" playsinline muted style="width:100%;height:100%;object-fit:cover"></video><div style="position:absolute;inset:18%;border:3px solid #fff;border-radius:18px;box-shadow:0 0 0 999px rgb(0 0 0/.35)"></div></div><p class="mute small" style="margin:0;text-align:center">وجّه الكاميرا على الباركود اللي في بطاقة الهدية</p></div>`);
+  const v = $('#scv'); if (!v) return;
+  try { scanStream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'environment'}, audio: false}); } catch (e) { closeSheet(); return toast('ما قدرنا نفتح الكاميرا، اسمح للمتصفح باستخدامها'); }
+  v.srcObject = scanStream; await v.play().catch(() => {});
+  let det = null; if ('BarcodeDetector' in window) { try { det = new BarcodeDetector({formats: ['qr_code']}); } catch (e) {} }
+  if (!det && !window.jsQR) await new Promise(ok => { const sc = document.createElement('script'); sc.src = 'jsqr.js'; sc.onload = ok; sc.onerror = ok; document.head.appendChild(sc); });
+  const cv = document.createElement('canvas'), cx = cv.getContext('2d', {willReadFrequently: true});
+  const tick = async () => {
+    if (!scanStream || !v.isConnected) return stopScan();
+    let txt = '';
+    try {
+      if (det) { const r = await det.detect(v); txt = r[0]?.rawValue || ''; }
+      else if (window.jsQR && v.videoWidth) { const k = Math.min(1, 640 / v.videoWidth); cv.width = v.videoWidth * k; cv.height = v.videoHeight * k; cx.drawImage(v, 0, 0, cv.width, cv.height); txt = jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height)?.data || ''; }
+    } catch (e) {}
+    const m = txt.match(/#gift-([A-Za-z0-9]+)/) || txt.match(/^\s*([A-Za-z0-9]{6,12})\s*$/);
+    if (m) { stopScan(); closeSheet(); if (navigator.vibrate) navigator.vibrate(80); go('gift-' + m[1].toUpperCase()); return; }
+    requestAnimationFrame(tick);
+  };
+  tick();
+}
 /* Print-ready QR: a vector PDF (A4) drawn with plain rectangles, so it stays sharp at any size. */
 async function qrPDF(text, file) {
   await loadQR(); const g = qrcode(0, 'H'); g.addData(text); g.make();
@@ -347,6 +372,7 @@ async function qrPDF(text, file) {
   const xr = pdf.length; pdf += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + off.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`;
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pdf], {type: 'application/pdf'})); a.download = file; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
+function qrInto(el, text) { if (typeof qrcode === 'undefined') { loadQR().then(() => el.isConnected && qrInto(el, text)).catch(() => {}); return; } try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 4, margin: 0}).replace(/fill="black"/g, 'fill="#0f2a44"'); } catch (e) {} }
 function qr(el, text) { if (!el) return; if (typeof qrcode === 'undefined') { loadQR().then(() => el.isConnected && qr(el, text)).catch(() => {}); return; } try { const g = qrcode(0, 'M'); g.addData(text); g.make(); el.innerHTML = g.createSvgTag({cellSize: 6, margin: 0}).replace(/fill="black"/g, 'fill="#1d4e75"'); } catch (e) { el.textContent = ''; } }
 const waLink = (phone, text) => `https://wa.me/${phoneIntl(phone)}?text=${encodeURIComponent(text)}`;
 const fill = (t, o) => t.replace(/\{name\}/g, o.name || '').replace(/\{no\}/g, o.no).replace(/\{car\}/g, otypeOf(o) === 'table' ? 'طاولة ' + (o.table || '') : otypeOf(o) === 'delivery' ? (o.addr || '') : [o.car?.color, o.car?.type].filter(Boolean).join(' '));
@@ -789,9 +815,12 @@ function giftShare(g) {
   <a class="btn wa block" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a></div>`);
 }
 const giftItemsText = g => g.items?.length ? g.items.map(i => `${i.qty}× ${i.name}`).join('، ') : `${omr(g.balance ?? g.amount)} ر.ع`;
-const giftCardHTML = g => { const t = giftItemsText(g); return `<div class="giftcard"><img class="gc-logo" src="logo-cream.png" alt="Local cafe"><span class="gc-tag">بطاقة هدية</span>
-  <div class="gc-main"><div class="gc-to">إلى ${esc(g.to)}</div><div class="gc-items ${t.length > 40 ? 'xs' : t.length > 18 ? 'sm' : ''}">${esc(t)}</div></div>
-  <div class="gc-msg">${esc(g.msg || 'قهوتك علينا ☕')}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b></div>`; };
+const giftDead = g => g && (g.status === 'refunded' || (g.status === 'active' && !(g.balance > 0)));
+const giftCardHTML = g => { const t = giftItemsText(g); return `<div class="giftcard${giftDead(g) ? ' used' : ''}"><img class="gc-logo" src="logo-cream.png" alt="Local cafe"><span class="gc-tag">بطاقة هدية</span>
+  <div class="gc-main"><div class="gc-to">${esc(g.to)}</div><div class="gc-items ${t.length > 40 ? 'xs' : t.length > 18 ? 'sm' : ''}">${esc(t)}</div></div>
+  <div class="gc-msg">${esc(g.msg || 'قهوتك علينا ☕')}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b><span class="gc-qr" data-gqr="${esc(g.code)}"></span>${giftDead(g) ? `<span class="gc-stamp">${g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة'}<small>غير صالحة</small></span>` : ''}</div>`; };
+/* Fill every gift-card QR on the page (it opens the gift link, so staff can scan it). */
+const giftQRs = () => document.querySelectorAll('[data-gqr]').forEach(el => { if (!el.firstChild) qrInto(el, baseURL() + '#gift-' + el.dataset.gqr); });
 /* Save the gift card as a picture (phone gallery): drawn on a canvas so it needs no extra library. */
 async function giftImage(g) {
   try { await document.fonts.ready; } catch (e) {}
@@ -807,10 +836,14 @@ async function giftImage(g) {
   for (const w of t.split(' ')) { const tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > maxW && line) { lines.push(line); line = w; } else line = tt; } if (line) lines.push(line);
   const lh = size * 1.15, bottom = H * (1 - .506); let y = bottom - lh / 2;
   x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 12; x.shadowOffsetY = 4; for (let k = lines.length - 1; k >= 0; k--) { x.fillText(lines[k], R, y); y -= lh; } x.restore();
-  x.font = F(700, 52); x.fillText('إلى ' + (g.to || ''), R, y - 8);
+  x.font = F(700, 52); x.fillText(g.to || '', R, y - 8);
   x.font = F(600, 46); x.textAlign = 'center'; let m = g.msg || 'قهوتك علينا ☕'; while (x.measureText(m).width > W * .38 && m.length > 3) m = m.slice(0, -2) + '…'; x.fillText(m, W * (.61 + .19), H * .6);
   x.font = F(700, 46); x.textAlign = 'right'; x.fillText('الكود', W * (1 - .038), H * .86);
   x.font = F(800, 56); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText(String(g.code).split('').join(String.fromCharCode(8202)), W * (.572 + .153), H * (.818 + .043));
+  try { await loadQR(); const q = qrcode(0, 'M'); q.addData(baseURL() + '#gift-' + g.code); q.make(); const n = q.getModuleCount(), bx = W * .21, by = H * .6, bs = W * .18, pad = bs * .08, cs = (bs - pad * 2) / n;
+    x.fillStyle = '#fff'; x.beginPath(); x.roundRect(bx, by, bs, bs, bs * .08); x.fill(); x.fillStyle = '#0f2a44';
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect(bx + pad + c * cs, by + pad + r * cs, Math.ceil(cs), Math.ceil(cs)); } catch (e) {}
+  if (giftDead(g)) { x.fillStyle = 'rgba(8,18,30,.55)'; x.fillRect(0, 0, W, H); x.save(); x.translate(W / 2, H / 2); x.rotate(-.18); x.strokeStyle = '#e04b4b'; x.lineWidth = 14; x.strokeRect(-430, -140, 860, 280); x.fillStyle = '#ff6b6b'; x.textAlign = 'center'; x.direction = 'rtl'; x.font = F(800, 130); x.fillText(g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة', 0, -22); x.font = F(700, 56); x.fillText('غير صالحة', 0, 88); x.restore(); }
   return new Promise(res => cv.toBlob(res, 'image/jpeg', .93));
 }
 /* The gift card as a PDF the size of a bank card (85.6 × 54 mm), ready to print. */
@@ -856,8 +889,17 @@ function renderGift(c) {
   <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>`;
   else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «استلم هديتك» وأرسل الطلب. لو بتنتظر في السيارة اكتب رقمها ونجيبها لك، أو تعال الكاونتر.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
   <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'استلم هديتك' : 'اطلب الحين'}</button>` : (g.status === 'refunded' ? '<div class="pill m" style="margin:auto">تم استرجاع هذه الهدية</div>' : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>')}`;
+  if (g && me && can('gifts')) { /* staff scanned the card: show its state and the hand-over button */
+    const dead = giftDead(g), used = !dead && g.status === 'active' && giftUsed(g) && g.items?.length;
+    body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>${esc(g.to || '')}</b>
+    ${g.status === 'pending' ? '<span class="pill w" style="margin:auto">بانتظار التفعيل، ما تنصرف قبل التأكد من الدفع</span>'
+      : dead || used ? `<span class="pill m" style="margin:auto;font-size:15px"><i data-lucide="circle-x"></i> ${g.status === 'refunded' ? 'هذه الهدية مسترجعة' : 'تم استخدام هذه الهدية'}، غير صالحة</span>`
+      : g.items?.length ? `<span class="pill ok" style="margin:auto;font-size:15px"><i data-lucide="circle-check"></i> هدية صالحة: ${esc(giftItemsText(g))}</span><button class="btn pri block" style="min-height:54px" data-act="gift-hand" data-code="${esc(c)}"><i data-lucide="hand-heart"></i> تسليم الهدية</button>`
+      : `<span class="pill ok" style="margin:auto;font-size:15px"><i data-lucide="circle-check"></i> رصيد صالح: ${omr(g.balance)} ر.ع</span><span class="mute small">افتح «طلب من الكاشير» واكتب الكود ${esc(c)} في الدفع</span>`}
+    </div><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-act="gift-scan"><i data-lucide="scan-line"></i> امسح بطاقة ثانية</button><a class="btn" href="#gifts"><i data-lucide="arrow-right"></i> الهدايا</a></div>`;
+  }
   APP.html = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
-  icons(); const el = $('#gq'); if (el && g) qr(el, c);
+  icons(); giftQRs(); const el = $('#gq'); if (el && g) qr(el, c);
 }
 
 /* =================== STAFF =================== */
@@ -1490,7 +1532,7 @@ function cpnShareData(k, c) { const url = baseURL() + '#coupon-' + k;
 /* ---------- gifts (staff) ---------- */
 /* Hand over a gift at the café: it becomes an active order (paid by the gift, amount 0) so the barista prepares it. */
 async function giftHand(gc) {
-  const g = S.gifts.find(x => x.code === gc); if (!g) return;
+  const g = S.gifts.find(x => x.code === gc) || (giftDoc && giftDoc.code === gc ? giftDoc : null); if (!g) return toast('الهدية غير موجودة');
   if (!can('pos')) return toast('تحتاج صلاحية «طلب من الكاشير» لتسليم الهدية');
   if (g.status !== 'active' || giftUsed(g) || !(g.balance > 0)) return toast('الهدية مستخدمة أو غير مفعّلة');
   const items = (g.items?.length ? g.items : []).map(i => { const p = S.products.find(x => x.id === i.pid); return {pid: i.pid, name: i.name, opts: '', sel: {}, price: i.price, cost: p?.cost || 0, qty: i.qty}; });
@@ -1515,7 +1557,7 @@ function vGifts() {
   ${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   <div class="ordact"><button class="btn pri" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="check"></i> تأكدت من الدفع، فعّل الهدية</button></div>
   ${isOwner() ? `<div class="ordtools"><button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button></div>` : ''}</article>`).join('')}</div>` : ''; })()}
-  <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button></div>
+  <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button><button class="btn pri" data-act="gift-scan"><i data-lucide="scan-line"></i> امسح باركود الهدية</button></div>
   <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(giftFrom(g))}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' && g.items?.length && !giftUsed(g) && g.balance > 0 ? `<button class="btn sm pri" data-act="gift-hand" data-code="${esc(g.code)}" title="الزبون في المقهى: يتحول طلب نشط مدفوع"><i data-lucide="hand-heart"></i> تسليم الهدية</button>` : ''}${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
 }
 function giftStaff() {
@@ -1694,7 +1736,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
