@@ -24,8 +24,8 @@
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1796786589">
-<link rel="modulepreload" href="i18n-dict.js?v=1796786589">
+<link rel="modulepreload" href="app.js?v=1796786818">
+<link rel="modulepreload" href="i18n-dict.js?v=1796786818">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -179,7 +179,17 @@ textarea.in{min-height:80px;resize:vertical}
 .gp-art{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:var(--paper2);overflow:hidden;flex:none}
 .gp-art>svg{width:42px;height:42px}.gp-art>img{width:100%;height:100%;object-fit:cover}
 .gp-row .qty{display:flex;align-items:center;gap:8px}.gp-row .qty b{min-width:16px;text-align:center}
-.giftcard .gitems{display:flex;flex-wrap:wrap;gap:6px}.giftcard .gitems span{background:rgb(255 255 255/.14);border-radius:999px;padding:5px 12px;font-size:16px}
+.giftcard{position:relative;aspect-ratio:1581/995;container-type:inline-size;background:#0f3558 url(gift-bg.jpg) center/100% 100% no-repeat;border-radius:4cqw;overflow:hidden;color:#f6ecd6;box-shadow:0 30px 60px -30px rgb(10 30 60/.8);font-family:"IBM Plex Sans Arabic",sans-serif}
+.giftcard>*{position:absolute;margin:0}
+.giftcard .gc-logo{right:6.4%;top:6.2%;width:29%}
+.giftcard .gc-tag{left:22%;width:17.2%;top:8.6%;text-align:center;font-weight:700;font-size:2.9cqw;line-height:1.2}
+.giftcard .gc-main{right:5.6%;bottom:50.6%;width:58%;text-align:right;display:grid;gap:1.4cqw}
+.giftcard .gc-to{font-weight:700;font-size:3.3cqw;line-height:1.2}
+.giftcard .gc-items{font-weight:800;font-size:4.7cqw;line-height:1.15;text-shadow:0 .3cqw .8cqw rgb(0 0 0/.35)}
+.giftcard .gc-items.sm{font-size:3.4cqw}.giftcard .gc-items.xs{font-size:2.6cqw}
+.giftcard .gc-msg{left:61%;width:38%;top:57%;text-align:center;font-weight:600;font-size:2.9cqw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.giftcard .gc-cl{right:3.8%;top:83.5%;font-weight:700;font-size:2.9cqw}
+.giftcard .gc-code{left:57.2%;width:30.6%;top:81.8%;height:8.6%;display:grid;place-items:center;font-weight:800;font-size:3.5cqw;letter-spacing:.06em;direction:ltr}
 [dir=ltr] .lucide-chevron-left,[dir=ltr] .lucide-chevron-right,[dir=ltr] .lucide-arrow-left,[dir=ltr] .lucide-arrow-right{transform:scaleX(-1)}
 .langbtn{font-weight:700;min-width:44px}.langfloat{position:absolute;top:calc(env(safe-area-inset-top) + 14px);inset-inline-end:14px}
 .cropper{position:fixed;inset:0;z-index:200;background:rgb(40 10 10/.72);display:grid;place-items:center;padding:16px}
@@ -223,12 +233,6 @@ textarea.in{min-height:80px;resize:vertical}
 .step.now .dot{background:var(--maroon);color:#fff;border-color:var(--maroon);box-shadow:0 0 0 6px var(--maroon-l)}
 
 /* gift card */
-.giftcard{position:relative;border-radius:24px;padding:26px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,#4a8cc0 0%,var(--green) 45%,var(--green-d) 100%);overflow:hidden;box-shadow:0 30px 60px -30px rgb(29 78 117/.8)}
-.giftcard .ribbon{position:absolute;inset:0 auto 0 14%;width:30px;background:var(--maroon);opacity:.92;box-shadow:0 0 0 4px rgb(184 137 59/.35)}
-.giftcard .ribbon2{position:absolute;inset:42% 0 auto 0;height:34px;background:var(--maroon);opacity:.92}
-.giftcard>*:not(.ribbon):not(.ribbon2){position:relative;z-index:1}
-.giftcard img{width:120px}
-.giftcard .amt{font-family:"El Messiri",serif;font-size:46px;line-height:1}
 
 /* ===== staff shell ===== */
 .shell{display:grid;grid-template-columns:260px minmax(0,1fr);min-height:100dvh}
@@ -367,7 +371,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1796786589"></script>
-<script type="module" src="app.js?v=1796786589"></script>
+<script src="icons.js?v=1796786818"></script>
+<script type="module" src="app.js?v=1796786818"></script>
 </body>
 </html>

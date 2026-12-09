@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796786589';
+import {DICT} from './i18n-dict.js?v=1796786818';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -714,31 +714,35 @@ function giftShare(g) {
   <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>
   <a class="btn wa block" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a></div>`);
 }
-const giftCardHTML = g => `<div class="giftcard"><div class="ribbon"></div><div class="row"><img src="logo-white.png" alt="Local"><span class="sp"></span><span class="pill" style="background:rgb(255 255 255/.15);color:#fff">بطاقة هدية</span></div>
-  <div style="margin-top:56px;display:grid;gap:6px"><div>إلى <b>${esc(g.to)}</b></div>${g.items?.length ? `<div class="gitems">${g.items.map(i => `<span><b class="num">${i.qty}×</b> ${esc(i.name)}</span>`).join('')}</div>` : `<div class="amt num">${omr(g.balance)} <small style="font-size:18px">ر.ع</small></div>`}<div style="opacity:.9">${esc(g.msg || 'قهوتك علينا ☕')}</div><div class="small" style="opacity:.8">${g.from ? `من ${esc(g.from)} · ` : ''}الكود <b dir="ltr">${esc(g.code)}</b></div></div></div>`;
+const giftItemsText = g => g.items?.length ? g.items.map(i => `${i.qty}× ${i.name}`).join('، ') : `${omr(g.balance ?? g.amount)} ر.ع`;
+const giftCardHTML = g => { const t = giftItemsText(g); return `<div class="giftcard"><img class="gc-logo" src="logo-cream.png" alt="Local cafe"><span class="gc-tag">بطاقة هدية</span>
+  <div class="gc-main"><div class="gc-to">إلى ${esc(g.to)}</div><div class="gc-items ${t.length > 40 ? 'xs' : t.length > 18 ? 'sm' : ''}">${esc(t)}</div></div>
+  <div class="gc-msg">${esc(g.msg || 'قهوتك علينا ☕')}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b></div>`; };
 /* Save the gift card as a picture (phone gallery): drawn on a canvas so it needs no extra library. */
 async function giftImage(g) {
   try { await document.fonts.ready; } catch (e) {}
-  const W = 1080, H = 680, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
-  const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
-  const gr = x.createRadialGradient(W, 0, 40, W, 0, W * 1.25); gr.addColorStop(0, '#4a8cc0'); gr.addColorStop(.45, '#2e6e9e'); gr.addColorStop(1, '#1d4e75');
-  rr(0, 0, W, H, 48); x.save(); x.clip(); x.fillStyle = gr; x.fillRect(0, 0, W, H);
-  x.fillStyle = 'rgba(31,58,95,.92)'; x.fillRect(W * .14, 0, 60, H); x.restore();
-  const logo = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = 'logo-white.png'; });
-  if (logo) x.drawImage(logo, W - 60 - 300, 52, 300, 300 * logo.height / logo.width);
-  x.direction = 'rtl'; x.textAlign = 'right'; x.fillStyle = '#fff'; const R = W - 60;
-  x.font = '600 30px "IBM Plex Sans Arabic", sans-serif'; x.globalAlpha = .9; x.textAlign = 'left'; x.direction = 'rtl'; x.fillText('بطاقة هدية', 260, 90); x.globalAlpha = 1; x.textAlign = 'right';
-  x.font = '600 40px "IBM Plex Sans Arabic", sans-serif'; x.fillText('إلى ' + (g.to || ''), R, 250);
-  const items = g.items?.length ? g.items.map(i => i.qty + '× ' + i.name).join('،  ') : omr(g.amount) + ' ر.ع';
-  x.font = '700 54px "El Messiri", serif'; let line = '', y = 340; for (const w of items.split(' ')) { const t = line ? line + ' ' + w : w; if (x.measureText(t).width > W - 380 && line) { x.fillText(line, R, y); y += 66; line = w; } else line = t; } if (line) x.fillText(line, R, y);
-  x.font = '500 34px "IBM Plex Sans Arabic", sans-serif'; x.globalAlpha = .92; x.fillText((g.msg || 'قهوتك علينا ☕').slice(0, 60), R, Math.min(y + 80, 560)); x.globalAlpha = .8;
-  x.font = '500 28px "IBM Plex Sans Arabic", sans-serif'; x.fillText('الكود  ' + g.code, R, 625); x.globalAlpha = 1;
-  return new Promise(res => cv.toBlob(res, 'image/png'));
+  const load = src => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  const [bg, logo] = await Promise.all([load('gift-bg.jpg'), load('logo-cream.png')]);
+  const W = 1581, H = 995, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
+  if (bg) x.drawImage(bg, 0, 0, W, H); else { x.fillStyle = '#0f3558'; x.fillRect(0, 0, W, H); }
+  if (logo) { const lw = W * .29; x.drawImage(logo, W - W * .064 - lw, H * .062, lw, lw * logo.height / logo.width); }
+  const F = (w, px) => `${w} ${px}px "IBM Plex Sans Arabic", sans-serif`; x.fillStyle = '#f6ecd6'; x.direction = 'rtl'; x.textBaseline = 'middle';
+  x.font = F(700, 46); x.textAlign = 'center'; x.fillText('بطاقة هدية', W * (.22 + .086), H * .118);
+  const R = W * (1 - .056), maxW = W * .58, t = giftItemsText(g); const size = t.length > 40 ? 41 : t.length > 18 ? 54 : 74;
+  x.font = F(800, size); x.textAlign = 'right'; const lines = []; let line = '';
+  for (const w of t.split(' ')) { const tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > maxW && line) { lines.push(line); line = w; } else line = tt; } if (line) lines.push(line);
+  const lh = size * 1.15, bottom = H * (1 - .506); let y = bottom - lh / 2;
+  x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 12; x.shadowOffsetY = 4; for (let k = lines.length - 1; k >= 0; k--) { x.fillText(lines[k], R, y); y -= lh; } x.restore();
+  x.font = F(700, 52); x.fillText('إلى ' + (g.to || ''), R, y - 8);
+  x.font = F(600, 46); x.textAlign = 'center'; let m = g.msg || 'قهوتك علينا ☕'; while (x.measureText(m).width > W * .38 && m.length > 3) m = m.slice(0, -2) + '…'; x.fillText(m, W * (.61 + .19), H * .6);
+  x.font = F(700, 46); x.textAlign = 'right'; x.fillText('الكود', W * (1 - .038), H * .86);
+  x.font = F(800, 56); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText(String(g.code).split('').join(String.fromCharCode(8202)), W * (.572 + .153), H * (.818 + .043));
+  return new Promise(res => cv.toBlob(res, 'image/jpeg', .93));
 }
 async function giftDownload(c) {
   const g = giftDoc && giftDoc.code === c ? giftDoc : await fetchGift(c); if (!g) return toast('الهدية غير موجودة');
   const blob = await giftImage({...g, code: c}); if (!blob) return toast('تعذّر تجهيز الصورة');
-  const file = new File([blob], `LocalCafe-gift-${c}.png`, {type: 'image/png'});
+  const file = new File([blob], `LocalCafe-gift-${c}.jpg`, {type: 'image/jpeg'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('تم تنزيل بطاقة الهدية');
 }
 let giftUnsub = null, giftId = '', giftDoc;
