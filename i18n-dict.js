@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "المنتهية": "Finished",
+  "آخر": "last",
   "لوحة التحكم": "Dashboard",
   "أول صفحة يشوفها الزبون بعد ما يمسح الباركود": "The first page customers see after scanning the QR code",
   "إكس (تويتر)": "X (Twitter)",
