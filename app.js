@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796786056';
+import {DICT} from './i18n-dict.js?v=1796786589';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -739,8 +739,6 @@ async function giftDownload(c) {
   const g = giftDoc && giftDoc.code === c ? giftDoc : await fetchGift(c); if (!g) return toast('الهدية غير موجودة');
   const blob = await giftImage({...g, code: c}); if (!blob) return toast('تعذّر تجهيز الصورة');
   const file = new File([blob], `LocalCafe-gift-${c}.png`, {type: 'image/png'});
-  /* Phones: the share sheet offers «حفظ الصورة» straight to the gallery. Computers: a normal download. */
-  if (/Android|iPhone|iPad/i.test(navigator.userAgent) && navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: 'بطاقة هدية Local Cafe'}); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); toast('تم تنزيل بطاقة الهدية');
 }
 let giftUnsub = null, giftId = '', giftDoc;
@@ -753,14 +751,13 @@ function renderGift(c) {
   const url = baseURL() + '#gift-' + c;
   const text = g ? `${g.to} 🎁 وصلتك هدية من لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك واطلب اللي تبي: ${url}` : '';
   const shown = g ? {...g, balance: pending ? g.amount : g.balance} : null;
-  const dlBtn = `<button class="btn block" data-act="gift-dl" data-code="${esc(c)}" style="min-height:50px"><i data-lucide="download"></i> حمّل بطاقة الهدية</button>`;
+  const dlBtn = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-act="gift-dl" data-code="${esc(c)}" style="min-height:50px;padding:0 10px"><i data-lucide="download"></i> حمّل بطاقة الهدية</button><button class="btn" data-copy="${esc(url)}" style="min-height:50px;padding:0 10px"><i data-lucide="link"></i> انسخ رابط الهدية</button></div>`;
   let body;
   if (!g) body = '<div class="empty">رابط الهدية غير صحيح</div><a class="btn pri" href="#menu">المنيو</a>';
   else if (pending && sender) body = `${giftCardHTML(shown)}${dlBtn}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> تم إنشاء البطاقة بنجاح</span><span class="mute">سوف نقوم بالتواصل مع المُهدى له عبر الواتساب، وفي حال وجود أي ملاحظات سنتواصل معكم. شكراً لكم</span></div><a class="btn block" href="#menu"><i data-lucide="coffee"></i> رجوع للمنيو</a>`;
   else if (pending) body = `<div class="card pad empty">هذه الهدية لم تتفعّل بعد</div><a class="btn pri" href="#menu">المنيو</a>`;
   else if (sender && g.balance > 0) body = `${giftCardHTML(shown)}${dlBtn}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> الهدية مفعّلة</span><b>أرسلها لـ ${esc(g.to)}</b></div>
-  <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>
-  <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>`;
+  <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>`;
   else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «استلم هديتك» وأرسل الطلب. لو بتنتظر في السيارة اكتب رقمها ونجيبها لك، أو تعال الكاونتر.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
   <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'استلم هديتك' : 'اطلب الحين'}</button>` : (g.status === 'refunded' ? '<div class="pill m" style="margin:auto">تم استرجاع هذه الهدية</div>' : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>')}`;
   APP.html = `<div class="cust"><div class="status" style="padding-top:calc(env(safe-area-inset-top) + 30px)">${body}</div></div>`;
