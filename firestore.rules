@@ -37,6 +37,16 @@ service cloud.firestore {
       allow update: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
     }
 
+    // Audit log: staff add a line about their own action; only the owner (or the audit permission) reads it; nobody edits or deletes it.
+    match /audit/{id} {
+      allow read: if can('audit');
+      allow create: if isStaff() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['at', 'uid', 'by', 'act', 'what', 'd'])
+        && request.resource.data.at is int && request.resource.data.act is string && request.resource.data.act.size() <= 40
+        && request.resource.data.what is string && request.resource.data.what.size() <= 200 && request.resource.data.d is string && request.resource.data.d.size() <= 300;
+      allow update, delete: if false;
+    }
+
     // Staff records and permissions.
     match /staff/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || can('staff'));

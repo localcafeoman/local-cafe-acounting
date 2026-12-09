@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796781514';
+import {DICT} from './i18n-dict.js?v=1796782607';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,16 +56,17 @@ const PERMS = [
   ['dashboard', 'الداشبورد', 'layout-dashboard'], ['orders', 'الطلبات', 'receipt'], ['pos', 'طلب من الكاشير', 'store'],
   ['sales', 'المبيعات', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['finance', 'المالية', 'landmark'], ['customers', 'العملاء', 'users'],
   ['products', 'الأصناف والأقسام', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
-  ['staff', 'الموظفين والصلاحيات', 'user-cog'], ['reports', 'التقارير', 'chart-pie'], ['settings', 'الإعدادات', 'settings']];
+  ['staff', 'الموظفين', 'user-cog'], ['reports', 'التقارير', 'chart-pie'], ['settings', 'الإعدادات', 'settings']];
 /* Permissions that are not pages. */
-const XPERMS = [['invedit', 'تعديل وحذف الفواتير']]; const ALLP = [...PERMS, ...XPERMS];
+const XPERMS = [['invedit', 'تعديل وحذف الفواتير'], ['audit', 'سجل العمليات']]; const ALLP = [...PERMS, ...XPERMS];
 /* Sidebar groups: a section with its sub pages (route or action). */
 const SUB = {
   sales: [['sales', 'فواتير المبيعات', 'file-text']],
   purchases: [['purchases', 'فواتير المشتريات', 'file-text'], ['porders', 'أوامر الشراء', 'clipboard-list']],
   finance: [['finance', 'الخزائن والبنوك', 'banknote']],
   customers: [['customers', 'قائمة العملاء', 'users'], ['loyalty', 'نقاط الولاء', 'star'], ['coupons', 'الكوبونات', 'ticket-percent']],
-  products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']]};
+  products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']],
+  staff: [['staff', 'صلاحيات الموظفين', 'user-cog'], ['audit', 'سجل العمليات', 'history']]};
 const ROUTE_PERM = {porders: 'purchases', loyalty: 'customers'};
 const subOk = x => x[0][0] === '!' || can(ROUTE_PERM[x[0]] || x[0]);
 const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
@@ -114,8 +115,13 @@ const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة ت
 let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], track: {}, dayCache: {}, rangeCache: {}};
 let ready = {menu: false, auth: false, setup: null};
 const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' ? 'لا توجد صلاحية لهذا الإجراء' : 'تعذّر الحفظ، تحقق من الاتصال'); };
-const put = (col, id, data) => F.setDoc(F.doc(db, col, id), data, {merge: true}).catch(fail);
-const remove = (col, id) => F.deleteDoc(F.doc(db, col, id)).catch(fail);
+/* Audit log (سجل العمليات): every staff change is written once and can never be edited or deleted. */
+const COLN = {orders: 'طلب', products: 'صنف', cats: 'قسم', purchases: 'فاتورة شراء', porders: 'أمر شراء', txns: 'حركة مالية', accounts: 'حساب', coupons: 'كوبون', customers: 'عميل', gifts: 'هدية', closes: 'إقفال يوم', settings: 'الإعدادات', staff: 'موظف'};
+function audit(act, what, d) { if (!me || !me.id) return; F.setDoc(F.doc(F.collection(db, 'audit')), {at: Date.now(), uid: me.id, by: me.name || '', act, what: String(what || '').slice(0, 200), d: String(typeof d === 'number' ? omr(d) : d ?? '').slice(0, 300)}).catch(e => console.warn('audit', e.code)); }
+const descOf = (col, id, data = {}) => { const list = Array.isArray(S[col]) ? S[col] : []; const x = {...(list.find(y => y.id === id || y.code === id) || {}), ...data}; return `${COLN[col] || col} ${x.no ? '#' + x.no : x.name || x.supplier || x.code || (col === 'settings' ? '' : id)}`.trim(); };
+const known = (col, id) => Array.isArray(S[col]) && S[col].some(y => y.id === id || y.code === id);
+const put = (col, id, data, log = true) => { if (log) audit(known(col, id) || col === 'settings' ? 'تعديل' : 'إضافة', descOf(col, id, data), data.total ?? data.amount ?? data.price ?? ''); return F.setDoc(F.doc(db, col, id), data, {merge: true}).catch(fail); };
+const remove = (col, id) => { audit('حذف', descOf(col, id)); return F.deleteDoc(F.doc(db, col, id)).catch(fail); };
 const strip = o => JSON.parse(JSON.stringify(o));
 /* Skip a re-render when the page would come out the same: keeps photos and scroll still. */
 let lastH = ''; const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; a.innerHTML = h; }};
@@ -232,7 +238,7 @@ function writeMenu(b) {
 async function replaceMenu() {
   const keep = new Set(MENU_CATS.map(c => c[0]));
   try { const b = F.writeBatch(db); S.products.forEach(p => b.delete(F.doc(db, 'products', p.id))); S.cats.filter(c => !keep.has(c.id)).forEach(c => b.delete(F.doc(db, 'cats', c.id)));
-    writeMenu(b); b.set(F.doc(db, 'settings', 'main'), {best: []}, {merge: true}); await b.commit(); closeSheet(); toast('تم تحديث المنيو بالصور الجديدة'); } catch (e) { fail(e); }
+    writeMenu(b); b.set(F.doc(db, 'settings', 'main'), {best: []}, {merge: true}); await b.commit(); audit('تعديل', 'استبدال المنيو بالكامل', S.products.length + ' صنف'); closeSheet(); toast('تم تحديث المنيو بالصور الجديدة'); } catch (e) { fail(e); }
 }
 function seedMenu() {
   const cats = [['hot', 'قهوة ساخنة'], ['cold', 'مشروبات باردة'], ['spec', 'مختصة'], ['sweet', 'حلويات']];
@@ -330,7 +336,7 @@ function install() {
 }
 
 /* ---------- routing ---------- */
-const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'settings', 'more'];
+const staffRoutes = ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'audit', 'settings', 'more'];
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 
 function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
@@ -529,6 +535,7 @@ async function placeOrder() {
       const n = (c.exists() ? c.data().n : 100) + 1; o.no = n;
       tx.set(cRef, {n}); tx.set(ref, strip(o));
     });
+    if (posMode) audit('إضافة', 'طلب #' + o.no + ' (كاشير)', o.total);
     if (coupon) F.updateDoc(F.doc(db, 'coupons', coupon.code), {used: F.increment(1)}).catch(() => {});
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; receipt = ''; closeSheet();
@@ -616,7 +623,7 @@ function giftEdit(gc) {
         const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', gc), up);
         const o = await giftOrderOf(gc);
         if (o && g.status === 'pending') b.update(F.doc(db, 'orders', o.id), {items: [{...o.items[0], name: `هدية لـ ${up.to}: ${items ? items.map(i => i.qty + '× ' + i.name).join('، ') : ''}`, price: amount}], sub: amount, total: amount});
-        await b.commit(); closeSheet(); toast('تم حفظ التعديل');
+        await b.commit(); audit('تعديل', 'هدية ' + gc, omr(amount)); closeSheet(); toast('تم حفظ التعديل');
       } catch (er) { fail(er); }
     };
   });
@@ -628,7 +635,7 @@ function giftDelete(gc) {
   sheet(`${sh('حذف الهدية')}<div class="sec"><p style="margin:0">متأكد تبي تحذف الهدية <b dir="ltr">${esc(gc)}</b>${g ? ` من <b>${esc(g.from)}</b> إلى <b>${esc(g.to)}</b>` : ''}؟ تنحذف الهدية وطلبها نهائياً، وما يمكن التراجع.</p><div class="row"><button class="btn sp" data-act="close">رجوع</button><button class="btn acc sp" id="gDelOk"><i data-lucide="trash-2"></i> حذف</button></div></div>`, el => {
     $('#gDelOk', el).onclick = async () => { $('#gDelOk', el).disabled = true;
       try { const o = await giftOrderOf(gc); const b = F.writeBatch(db); if (g) b.delete(F.doc(db, 'gifts', gc)); if (o) b.delete(F.doc(db, 'orders', o.id));
-        await b.commit(); S.rangeCache = {}; closeSheet(); toast('تم حذف الهدية'); render();
+        await b.commit(); audit('حذف', 'هدية ' + gc, g ? omr(g.amount) : ''); S.rangeCache = {}; closeSheet(); toast('تم حذف الهدية'); render();
       } catch (er) { $('#gDelOk', el).disabled = false; fail(er); } };
   });
 }
@@ -646,7 +653,7 @@ function giftRefund(gc) {
       try { const o = await giftOrderOf(gc); const now = Date.now(); const b = F.writeBatch(db);
         b.update(F.doc(db, 'gifts', gc), {status: 'refunded', balance: 0, refundedAt: now, refundBy: me.name});
         if (o) b.update(F.doc(db, 'orders', o.id), {status: 'cancelled', refunded: true, refundedAt: now, refundBy: me.name});
-        await b.commit(); closeSheet(); toast(pending ? 'تم إلغاء الهدية' : 'تم استرجاع الهدية'); render();
+        await b.commit(); audit(pending ? 'إلغاء' : 'استرجاع', 'هدية ' + gc, omr(g.amount)); closeSheet(); toast(pending ? 'تم إلغاء الهدية' : 'تم استرجاع الهدية'); render();
       } catch (er) { $('#doRefund', el).disabled = false; fail(er); }
     };
   });
@@ -764,7 +771,7 @@ function renderStaff(r) {
   const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos' && !(p[0] === 'coupons' && can('customers')));
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
-  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, settings: vSettings, more: vMore}[r]();
+  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, settings: vSettings, more: vMore}[r]();
   APP.html = `<div class="shell"><aside class="side"><img src="logo-green.png" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
@@ -796,7 +803,7 @@ function vDashboard() {
   const s = stats(period);
   const top = {}; s.os.forEach(o => o.items.forEach(l => { top[l.name] = (top[l.name] || 0) + l.qty; }));
   const topArr = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 6); const tmax = topArr[0]?.[1] || 1;
-  if (can('settings')) { const cnt = {}; S.orders.filter(valid).forEach(o => o.items.forEach(l => cnt[l.pid] = (cnt[l.pid] || 0) + l.qty)); const best = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]); if (best.length >= 3 && best.join() !== (S.settings.best || []).join()) put('settings', 'main', {best}); }
+  if (can('settings')) { const cnt = {}; S.orders.filter(valid).forEach(o => o.items.forEach(l => cnt[l.pid] = (cnt[l.pid] || 0) + l.qty)); const best = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]); if (best.length >= 3 && best.join() !== (S.settings.best || []).join()) put('settings', 'main', {best}, false); }
   const pay = {}; s.os.forEach(o => { pay[o.pay] = (pay[o.pay] || 0) + o.total; if (o.giftUse) pay.gift = (pay.gift || 0) + o.giftUse; });
   const payTot = Object.values(pay).reduce((a, b) => a + b, 0) || 1;
   const qrShare = s.cnt ? Math.round(s.os.filter(o => o.source === 'qr').length / s.cnt * 100) : 0;
@@ -855,7 +862,7 @@ function invForm(id) {
       f.onclick = e => { const b = e.target.closest('[data-lq]'); if (!b) return; const l = lines[+b.dataset.lq]; l.qty += +b.dataset.d; if (l.qty <= 0) lines.splice(+b.dataset.lq, 1); redraw(); };
       f.onchange = e => { if (e.target.dataset.lp != null) { lines[+e.target.dataset.lp].price = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.name === 'disc') { disc = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.id === 'invAdd' && e.target.value) { const p = S.products.find(x => x.id === e.target.value); const sel = defSel(p); const key = p.id + '|' + JSON.stringify(sel); const l = lines.find(x => (x.pid + '|' + JSON.stringify(x.sel || {})) === key); if (l) l.qty++; else lines.push({pid: p.id, name: p.name, opts: optLabel(sel), sel: strip(sel), price: +priceWith(p, sel).toFixed(3), cost: p.cost || 0, qty: 1}); redraw(); } };
       f.onsubmit = async e => { e.preventDefault(); if (!lines.length) return toast('الفاتورة لازم فيها صنف واحد على الأقل'); const k = keep(); const t = calc();
-        try { await F.updateDoc(F.doc(db, 'orders', id), {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
+        try { await F.updateDoc(F.doc(db, 'orders', id), {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}); audit('تعديل', 'فاتورة #' + o.no, omr(o.total) + ' ← ' + omr(t.total)); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
     };
     bind();
   });
@@ -886,7 +893,7 @@ function printInv(id) {
 function invDel(id) {
   const o = findOrder(id); if (!o) return;
   sheet(`${sh('حذف فاتورة ' + o.no)}<div class="sec"><p style="margin:0">متأكد تبي تحذف الفاتورة رقم <b>${o.no}</b> بمبلغ <b>${omr(o.total)} ر.ع</b>؟ الحذف نهائي وما يمكن التراجع عنه.</p><div class="row"><button class="btn sp" data-close>إلغاء</button><button class="btn acc sp" id="invDelOk"><i data-lucide="trash-2"></i> نعم، احذف</button></div></div>`, el => {
-    $('#invDelOk', el).onclick = async () => { try { await F.deleteDoc(F.doc(db, 'orders', id)); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
+    $('#invDelOk', el).onclick = async () => { try { await F.deleteDoc(F.doc(db, 'orders', id)); audit('حذف', 'فاتورة #' + o.no, omr(o.total)); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
   });
 }
 
@@ -1179,7 +1186,7 @@ function txForm(kind) {
       try { const b = F.writeBatch(db);
         if (kind === 'transfer') { b.set(F.doc(db, 'txns', ref + '-o'), {...base, acc: d.acc, amount: -v, note: `تحويل إلى ${accName(d.to)}${d.note ? ' · ' + d.note : ''}`}); b.set(F.doc(db, 'txns', ref + '-i'), {...base, acc: d.to, amount: v, note: `تحويل من ${accName(d.acc)}${d.note ? ' · ' + d.note : ''}`}); }
         else b.set(F.doc(db, 'txns', ref), {...base, acc: d.acc, amount: kind === 'withdraw' ? -v : v, note: d.note.trim()});
-        await b.commit(); closeSheet(); toast('تم التسجيل'); } catch (er) { fail(er); }
+        await b.commit(); audit('إضافة', 'حركة مالية: ' + ({deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل'}[kind] || kind) + ' · ' + accName(d.acc), omr(v)); closeSheet(); toast('تم التسجيل'); } catch (er) { fail(er); }
     };
   });
 }
@@ -1238,7 +1245,7 @@ function ptsAdj(id) {
       const k = c ? c.id : phoneIntl(d.phone || ''); if (!c && k.length < 11) return toast('اكتب رقم واتساب صحيح');
       if (sign < 0 && n > (c?.points || 0)) return toast('النقاط أكثر من رصيد العميل');
       try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {...(c ? {} : {name: (d.name || '').trim(), phone: d.phone.trim()}), points: F.increment(sign * n), ...(sign > 0 ? {earned: F.increment(n)} : {})}, {merge: true});
-        b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: sign * n, kind: 'manual', note: d.note.trim(), by: me.name}); await b.commit(); closeSheet(); toast('تم الحفظ'); } catch (er) { fail(er); }
+        b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: sign * n, kind: 'manual', note: d.note.trim(), by: me.name}); await b.commit(); audit('تعديل', 'نقاط ولاء ' + (c?.phone || d.phone || k), (sign > 0 ? '+' : '-') + n + ' نقطة'); closeSheet(); toast('تم الحفظ'); } catch (er) { fail(er); }
     };
   });
 }
@@ -1250,7 +1257,7 @@ function ptsRedeem(id) {
     $('#prf2', el).onsubmit = async e => { e.preventDefault(); const t = Math.min(times, Math.max(1, Math.round(+new FormData(e.target).get('t') || 1))); const pts = t * LP.redeemPts, value = +(t * LP.redeemVal).toFixed(3);
       const cc = 'LP' + code(6); const exp = new Date(); exp.setMonth(exp.getMonth() + 3);
       try { const b = F.writeBatch(db); b.set(F.doc(db, 'coupons', cc), {type: 'amount', value, min: 0, max: 1, expires: dayKey(exp), note: `نقاط ولاء: ${c.name || c.phone}`, active: true, used: 0});
-        b.update(F.doc(db, 'customers', c.id), {points: F.increment(-pts), redeemed: F.increment(pts)}); b.set(F.doc(db, 'plog', uid(12)), {cust: c.id, at: Date.now(), pts: -pts, kind: 'redeem', note: `كوبون ${cc} بقيمة ${omr(value)} ر.ع`, by: me.name}); await b.commit();
+        b.update(F.doc(db, 'customers', c.id), {points: F.increment(-pts), redeemed: F.increment(pts)}); b.set(F.doc(db, 'plog', uid(12)), {cust: c.id, at: Date.now(), pts: -pts, kind: 'redeem', note: `كوبون ${cc} بقيمة ${omr(value)} ر.ع`, by: me.name}); await b.commit(); audit('استبدال نقاط', 'عميل ' + (c.phone || c.id), pts + ' نقطة ← كوبون ' + cc);
         const url = baseURL() + '#coupon-' + cc; const msg = `هلا ${c.name || ''} 👋 استبدلنا ${pts} نقطة من نقاطك في لوكال كافيه بخصم ${omr(value)} ر.ع ☕\nاطلب من هنا والخصم يتفعّل تلقائياً: ${url}`;
         sheet(`${sh('الكوبون جاهز')}<div class="sec" style="text-align:center"><div class="pill ok" style="margin:auto">خصم ${omr(value)} ر.ع</div><div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>${c.phone ? `<a class="btn wa block" href="${esc(waLink(c.phone, msg))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسله على الواتساب</a>` : ''}</div>`);
       } catch (er) { fail(er); }
@@ -1363,6 +1370,27 @@ function giftStaff() {
 }
 
 /* ---------- staff & permissions ---------- */
+/* ---------- audit log page ---------- */
+const au = {preset: '7', from: daysAgo(6), to: today(), q: '', who: '', list: null, key: ''};
+const AU_PILL = {'حذف': 'del', 'تعديل': 'w', 'إضافة': 'ok', 'تغيير حالة': 'g', 'استرجاع': 'del', 'إلغاء': 'del'};
+function loadAudit(force) {
+  const key = au.from + '|' + au.to; if (!force && au.key === key) return; au.key = key; au.list = null;
+  const a = au.from ? new Date(au.from + 'T00:00').getTime() : 0, b = new Date(au.to + 'T00:00').getTime() + 864e5;
+  F.getDocs(F.query(F.collection(db, 'audit'), F.where('at', '>=', a), F.where('at', '<', b), F.orderBy('at', 'desc'), F.limit(1500)))
+    .then(sn => { if (au.key !== key) return; au.list = sn.docs.map(d => ({...d.data(), id: d.id})); render(); })
+    .catch(e => { au.list = []; console.warn('audit', e.code); render(); });
+}
+function vAudit() {
+  loadAudit();
+  const all = au.list || []; const q = au.q.trim();
+  const who = [...new Set(all.map(x => x.by).filter(Boolean))];
+  const list = all.filter(x => (!au.who || x.by === au.who) && (!q || [x.act, x.what, x.d, x.by].join(' ').includes(q)));
+  return PH('سجل العمليات', 'كل إضافة وتعديل وحذف في النظام، مع اسم الموظف ووقتها. السجل ما ينعدل ولا ينحذف.', '<button class="btn" data-act="audit-reload"><i data-lucide="refresh-cw"></i> تحديث</button>') +
+  rangeBar(au, 'auR') +
+  `<div class="row" style="margin:-4px 0 14px;gap:8px"><input class="in" id="auQ" type="search" placeholder="ابحث: رقم طلب، صنف، عملية..." value="${esc(au.q)}" style="max-width:340px"><select class="in" id="auW" style="max-width:220px"><option value="">كل الموظفين</option>${who.map(w => `<option ${au.who === w ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select></div>` +
+  `<div class="card">${au.list === null ? '<div class="empty">جاري التحميل…</div>' : list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>على</th><th>التفاصيل</th></tr></thead><tbody>${list.slice(0, 500).map(x => `<tr><td class="mute" style="white-space:nowrap">${fmtDate(x.at)} · ${fmtTime(x.at)}</td><td><b>${esc(x.by || '—')}</b></td><td><span class="pill ${AU_PILL[x.act] || 'g'}">${esc(x.act)}</span></td><td>${esc(x.what)}</td><td class="small mute">${esc(x.d || '')}</td></tr>`).join('')}</tbody></table></div>${list.length > 500 ? '<div class="mute small" style="padding:10px">يظهر آخر 500 عملية، ضيّق التاريخ أو ابحث لرؤية الباقي</div>' : ''}` : '<div class="empty">لا توجد عمليات في هذه الفترة</div>'}</div>`;
+}
+
 function vStaff() {
   return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>`) +
   `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div><button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></div>
@@ -1391,7 +1419,7 @@ function empForm(id) {
       try {
         let sid = e.id;
         if (!sid) { if (!/\S+@\S+\.\S+/.test(d.email || '') || (d.pass || '').length < 6) { btn.disabled = false; return toast('إيميل صحيح وكلمة مرور 6 أحرف أو أكثر'); } sid = await createStaffUser(d.email.trim(), d.pass); rec.email = d.email.trim(); }
-        await F.setDoc(F.doc(db, 'staff', sid), rec, {merge: true}); closeSheet(); toast(e.id ? 'تم الحفظ' : 'تمت إضافة الموظف. أعطه الإيميل وكلمة المرور');
+        await F.setDoc(F.doc(db, 'staff', sid), rec, {merge: true}); audit(e.id ? 'تعديل' : 'إضافة', 'موظف ' + rec.name, ROLES[rec.role] + (rec.active ? '' : ' · موقوف')); closeSheet(); toast(e.id ? 'تم الحفظ' : 'تمت إضافة الموظف. أعطه الإيميل وكلمة المرور');
       } catch (er) { btn.disabled = false; er.code === 'auth/email-already-in-use' ? toast('الإيميل مستخدم لحساب ثاني') : fail(er); }
     };
   });
@@ -1426,13 +1454,14 @@ function vSettings() {
 const labelTables = () => document.querySelectorAll('table.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (hs[i] && !td.hasAttribute('data-l')) td.setAttribute('data-l', hs[i]); })); });
 function afterStaff(r) {
   labelTables();
-  if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => toast('تم الحفظ')).catch(fail); };
+  if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => { audit('تعديل', 'إعدادات نقاط الولاء'); toast('تم الحفظ'); }).catch(fail); };
   if (r === 'dashboard') drawChart();
   if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#payf')) $('#payf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {payCash: !!d.payCash, payCard: !!d.payCard, payBank: !!d.payBank, bankHolder: d.bankHolder.trim(), bankName: d.bankName.trim(), bankPhone: d.bankPhone.trim(), bankAcct: d.bankAcct.trim()};
     if (!v.payCash && !v.payCard && !v.payBank && !S.settings.payOnline) return toast('فعّل طريقة دفع وحدة على الأقل'); if (v.payBank && !v.bankHolder && !v.bankPhone && !v.bankAcct) return toast('اكتب بيانات الحساب البنكي'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
+  if (r === 'audit') { bindRange('auR', au); const i = $('#auQ'); if (i) i.oninput = () => { au.q = i.value; const pos = i.selectionStart; render(); const j = $('#auQ'); j.focus(); j.setSelectionRange(pos, pos); }; const w = $('#auW'); if (w) w.onchange = () => { au.who = w.value; render(); }; }
   if (r === 'sales') { bindRange('invR', inv); const i = $('#invQ'); if (i) i.oninput = () => { inv.q = i.value; inv.page = 1; const pos = i.selectionStart; render(); const j = $('#invQ'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'reports') { bindRange('repR', rp); if ($('#repT')) $('#repT').onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { rp.type = b.dataset.rt; render(); } }; }
 }
@@ -1454,7 +1483,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
@@ -1468,7 +1497,7 @@ document.addEventListener('click', e => {
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = S.orders.find(x => x.id === d.oid); if (!o) return;
-      try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
+      try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); audit('تفعيل', 'هدية ' + o.giftFor + ' · طلب #' + o.no, omr(o.total)); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'edit-order': () => editOrder(d.id),
     otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
     'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
@@ -1480,14 +1509,14 @@ document.addEventListener('click', e => {
       if (g.items?.length) { cart = []; g.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); if (p) addLine(p, defSel(p), i.qty); }); go('menu'); setTimeout(checkout, 300); } else go('menu'); },
     lang: () => setLang(LANG === 'en' ? 'ar' : 'en'),
     'acc-new': () => accForm(), 'acc-edit': () => accForm(d.id), 'acc-stmt': () => accStmt(d.id), 'tx-new': () => txForm(d.k),
-    'tx-del': async () => { const t = S.txns.find(x => x.id === d.id); if (!t) return; try { const b = F.writeBatch(db); S.txns.filter(x => t.ref && x.ref === t.ref).forEach(x => b.delete(F.doc(db, 'txns', x.id))); b.delete(F.doc(db, 'txns', t.id)); await b.commit(); toast('تم الحذف'); closeSheet(); } catch (er) { fail(er); } },
+    'tx-del': async () => { const t = S.txns.find(x => x.id === d.id); if (!t) return; try { const b = F.writeBatch(db); S.txns.filter(x => t.ref && x.ref === t.ref).forEach(x => b.delete(F.doc(db, 'txns', x.id))); b.delete(F.doc(db, 'txns', t.id)); await b.commit(); audit('حذف', 'حركة مالية: ' + (t.note || accName(t.acc)), omr(t.amount)); toast('تم الحذف'); closeSheet(); } catch (er) { fail(er); } },
     'po-new': () => poForm(), 'po-edit': () => poForm(d.id), 'po-receive': () => poReceive(d.id),
     grp: () => { const g = t.closest('.grp'), open = !g.classList.contains('open'); if (open) { /* one group open at a time */ document.querySelectorAll('.nav .grp.open').forEach(x => x !== g && x.classList.remove('open')); Object.keys(SUB).forEach(k => { if (k !== d.g) { openGrp.delete(k); closedGrp.add(k); } }); } g.classList.toggle('open', open); (open ? openGrp : closedGrp).add(d.g); (open ? closedGrp : openGrp).delete(d.g); },
     drawer: () => { drawer = !drawer; $('.shell')?.classList.toggle('drawer', drawer); },
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
