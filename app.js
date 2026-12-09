@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796845540';
+import {DICT} from './i18n-dict.js?v=1796847934';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -58,7 +58,9 @@ const PERMS = [
   ['products', 'الأصناف والأقسام', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
   ['staff', 'الموظفين', 'user-cog'], ['reports', 'التقارير', 'chart-pie'], ['settings', 'الإعدادات', 'settings']];
 /* Permissions that are not pages. */
-const XPERMS = [['invedit', 'تعديل وحذف الفواتير'], ['audit', 'سجل العمليات']]; const ALLP = [...PERMS, ...XPERMS];
+const XPERMS = [['invedit', 'تعديل وحذف الفواتير'], ['audit', 'سجل العمليات'], ['cost', 'إظهار تكلفة الأصناف والأرباح']];
+/* extra permissions sit next to the section they belong to in the staff form */
+const XAFTER = {cost: 'products'}; const ALLP = PERMS.flatMap(p => [p, ...XPERMS.filter(x => XAFTER[x[0]] === p[0])]).concat(XPERMS.filter(x => !XAFTER[x[0]]));
 /* Sidebar groups: a section with its sub pages (route or action). */
 const SUB = {
   sales: [['sales', 'فواتير المبيعات', 'file-text']],
@@ -72,7 +74,7 @@ const subOk = x => x[0][0] === '!' || can(ROUTE_PERM[x[0]] || x[0]);
 const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
 const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
 const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير', barista: 'باريستا'};
-const ROLE_PERMS = {owner: ALLP.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'reports', 'customers', 'products', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
+const ROLE_PERMS = {owner: ALLP.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'reports', 'customers', 'products', 'cost', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
 const STATUS = {new: ['جديد', 'm'], preparing: ['قيد التحضير', 'w'], ready: ['جاهز', 'ok'], delivered: ['تم التسليم', 'g'], cancelled: ['ملغي', 'g']};
 const PAY = {online: 'ثواني (أونلاين)', atcar: 'عند الاستلام', cash: 'نقدي', card: 'شبكة', bank: 'تحويل بنكي', gift: 'هدية'};
 const CPAY = {cash: 'نقدي عند الاستلام', card: 'شبكة عند الاستلام', bank: 'تحويل بنكي', online: 'أونلاين (ثواني)'};
@@ -1197,7 +1199,7 @@ const REPF = {
   items(os) { const m = {}; os.filter(valid).forEach(o => (o.items || []).forEach(l => { const k = l.name; const x = m[k] ||= {q: 0, rev: 0, cost: 0}; x.q += l.qty; x.rev += l.qty * l.price; x.cost += l.qty * (l.cost || 0); }));
     const rows = Object.entries(m).sort((a, b) => b[1].rev - a[1].rev).map(([n, x]) => [n, {h: String(x.q), t: x.q}, r3(x.rev), r3(x.cost), r3(x.rev - x.cost), {h: x.rev ? Math.round((1 - x.cost / x.rev) * 100) + '%' : '', t: x.rev ? Math.round((1 - x.cost / x.rev) * 100) + '%' : ''}]);
     const t = k => r3(Object.values(m).reduce((a, x) => a + x[k], 0)); const st = salesStats(os);
-    return tbl(['الصنف', 'الكمية', 'المبيعات', 'التكلفة', 'الربح', 'الهامش'], rows, ['الإجمالي', String(t('q')), t('rev'), t('cost'), r3(t('rev') - t('cost')), '']) + `<p class="small mute">مبيعات الأصناف قبل الخصومات. الخصومات في هذه الفترة ${omr(st.disc)} ر.ع، فالصافي ${omr(st.net)} ر.ع${eq(t('rev') - st.disc, st.net) ? ' ✓' : ''}.</p>`; },
+    return (can('cost') ? tbl(['الصنف', 'الكمية', 'المبيعات', 'التكلفة', 'الربح', 'الهامش'], rows, ['الإجمالي', String(t('q')), t('rev'), t('cost'), r3(t('rev') - t('cost')), '']) : tbl(['الصنف', 'الكمية', 'المبيعات'], rows.map(r => r.slice(0, 3)), ['الإجمالي', String(t('q')), t('rev')])) + `<p class="small mute">مبيعات الأصناف قبل الخصومات. الخصومات في هذه الفترة ${omr(st.disc)} ر.ع، فالصافي ${omr(st.net)} ر.ع${eq(t('rev') - st.disc, st.net) ? ' ✓' : ''}.</p>`; },
   purchases() { const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const by = (f) => { const m = {}; ps.forEach(p => { const k = f(p) || '-'; const x = m[k] ||= {n: 0, a: 0, v: 0}; x.n++; x.a += +p.amount; x.v += vatOf(+p.amount, p.vat); }); return Object.entries(m).sort((a, b) => b[1].a - a[1].a); };
     const tot = r3(ps.reduce((a, p) => a + +p.amount, 0)), vt = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0)), unpaid = r3(ps.filter(p => !p.acc).reduce((a, p) => a + +p.amount, 0));
     const t2 = (title, list) => `<h3>${title}</h3>` + tbl([title === 'حسب التصنيف' ? 'التصنيف' : 'المورد', 'الفواتير', 'المبلغ', 'منها ضريبة'], list.map(([k, x]) => [k, {h: String(x.n), t: x.n}, r3(x.a), r3(x.v)]), ['الإجمالي', String(ps.length), tot, vt]);
@@ -1206,7 +1208,7 @@ const REPF = {
   pl(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pTot = r3(ps.reduce((a, p) => a + +p.amount, 0)), pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0)); const exp = r3(pTot - pV); const profit = r3(st.exVat - exp);
     return krow([['صافي الربح', profit, profit >= 0 ? 'ربح' : 'خسارة', 1], ['المبيعات بدون ضريبة', st.exVat], ['المصاريف بدون ضريبة', exp]]) +
       tbl(['البند', 'المبلغ'], [['صافي المبيعات (شامل الضريبة)', st.net], ['ناقص: ضريبة المبيعات', -st.vat], [{h: '<b>المبيعات بدون ضريبة</b>', t: 'المبيعات بدون ضريبة'}, st.exVat], ['المشتريات والمصاريف (شامل الضريبة)', -pTot], ['يُسترد: ضريبة المشتريات', pV], [{h: '<b>المصاريف بدون ضريبة</b>', t: 'المصاريف بدون ضريبة'}, -exp]], ['صافي الربح', profit]) +
-      `<p class="small mute">طريقة الحساب: المبيعات بدون ضريبة ناقص كل فواتير المشتريات والمصاريف بدون ضريبة في نفس الفترة. للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف = ${omr(st.cost)} ر.ع، والربح الإجمالي على الأصناف = ${omr(r3(st.exVat - st.cost))} ر.ع.</p>`; },
+      `<p class="small mute">طريقة الحساب: المبيعات بدون ضريبة ناقص كل فواتير المشتريات والمصاريف بدون ضريبة في نفس الفترة.${can('cost') ? ` للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف = ${omr(st.cost)} ر.ع، والربح الإجمالي على الأصناف = ${omr(r3(st.exVat - st.cost))} ر.ع.` : ''}</p>`; },
   vat(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0));
     return krow([['الضريبة المستحقة', r3(st.vat - pV), 'ضريبة المبيعات ناقص ضريبة المشتريات', 1], ['ضريبة المبيعات', st.vat], ['ضريبة المشتريات', pV]]) + tbl(['البند', 'المبلغ الخاضع', 'الضريبة'], [['المبيعات', st.exVat, st.vat], ['المشتريات', r3(ps.filter(p => p.vat).reduce((a, p) => a + +p.amount, 0) - pV), pV]], ['المستحق', '', r3(st.vat - pV)]); },
   accounts() { const a0 = rp.from ? new Date(rp.from + 'T00:00').getTime() : 0, b0 = new Date(rp.to + 'T00:00').getTime() + 864e5;
@@ -1451,8 +1453,8 @@ function custForm() {
 
 /* ---------- products ---------- */
 function vProducts() {
-  return PH('الأصناف والأقسام', 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح', `<div class="row">${isOwner() ? `<button class="btn" data-act="menu-replace"><i data-lucide="images"></i> المنيو الجديد بالصور</button>` : ''}<button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
-  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th><th class="n">التكلفة</th><th class="n">الهامش</th><th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td><td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td><td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
+  return PH('الأصناف والأقسام', can('cost') ? 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح' : 'الأسعار شاملة الضريبة', `<div class="row">${isOwner() ? `<button class="btn" data-act="menu-replace"><i data-lucide="images"></i> المنيو الجديد بالصور</button>` : ''}<button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
+  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
 function cropImage(src, done) {
@@ -1487,7 +1489,7 @@ function prodForm(id) {
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
   <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
   <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}<button type="button" class="btn sm" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button></div>
-  <div class="grid3"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label><label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label></div>
+  <div class="${can('cost') ? 'grid3' : 'grid2'}"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${can('cost') ? `<label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
     const setImg = v => { img = v; $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; const rc = $('#phCrop', el); if (rc) rc.hidden = false; };
@@ -1495,7 +1497,7 @@ function prodForm(id) {
     $('#phCrop', el).onclick = () => img && cropImage(img, setImg);
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
-      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: +d.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
+      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, active: p.active ?? true, ord: p.ord ?? S.products.length}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => { remove('products', id); closeSheet(); };
   });
 }

@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "طريقة الحساب: المبيعات بدون ضريبة ناقص كل فواتير المشتريات والمصاريف بدون ضريبة في نفس الفترة": "How it is calculated: sales without VAT minus all purchase invoices and expenses without VAT in the same period",
+  "للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف": "For reference: cost of items sold, by each item's saved cost",
+  "إظهار تكلفة الأصناف والأرباح": "Show item cost and profit",
   "يمكنك الاحتفاظ برابط أو صورة البطاقة بالضغط على الأيقونات لحفظ حقك.. وسوف يتواصل المقهى لتسليم الهدية لصديقك نيابةً عنك.. شكراً لك": "Keep the gift link or card picture using the buttons above, just in case. The café will contact your friend and deliver the gift on your behalf. Thank you",
   "نسخ رابط الهدية": "Copy gift link",
   "يمكنك الاحتفاظ برابط أو صورة البطاقة بالضغط على الأيقونات لحفظ حقك.. وسوف يتواصل المقهى لتسليم الهدية لصديقك نيابةً عنك.. شكراً لك 😉": "Keep the gift link or card picture using the buttons above, just in case. The café will contact your friend and deliver the gift on your behalf. Thank you 😉",
