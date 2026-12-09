@@ -1,0 +1,147 @@
+/* Local Cafe: online payment through Amwal Pay (Oman).
+   The secure key never reaches the phone: it is read here from Firestore (paykeys/amwal: the owner can write it, nobody can read it from an app),
+   the order amount is taken from the order saved in Firestore, and an order is marked paid only after
+   Amwal confirms the payment (its own API, or a response signed with the secure key).
+
+   One HTTPS function, three paths:
+     POST /start  {id, back}      -> SmartBox settings + SecureHash for that order
+     POST /verify {id, data?}     -> checks the payment and marks the order paid
+     GET|POST /return?o=<id>      -> Amwal sends the customer here after paying; checks, then sends them back to the app
+*/
+const {onRequest} = require('firebase-functions/v2/https');
+const {initializeApp} = require('firebase-admin/app');
+const {getFirestore} = require('firebase-admin/firestore');
+const crypto = require('crypto');
+
+initializeApp();
+const db = getFirestore();
+const REGION = 'me-central1';
+
+const HOSTS = {
+  test: {api: 'https://test.amwalpg.com:14443', script: 'https://test.amwalpg.com:7443/js/SmartBox.js?v=1.1'},
+  live: {api: 'https://webhook.amwalpg.com', script: 'https://checkout.amwalpg.com/js/SmartBox.js?v=1.1'}
+};
+const CALLBACK_FIELDS = ['amount', 'currencyId', 'customerId', 'customerTokenId', 'merchantId', 'merchantReference', 'responseCode', 'terminalId', 'transactionId', 'transactionTime'];
+
+/* HMAC-SHA256 over "k=v&k=v" (keys A→Z), key = hex secure key, result in upper-case hex. */
+function sign(params, hexKey) {
+  const data = Object.keys(params).sort().map(k => `${k}=${params[k] ?? ''}`).join('&');
+  return crypto.createHmac('sha256', Buffer.from(String(hexKey).trim(), 'hex')).update(data, 'utf8').digest('hex').toUpperCase();
+}
+const same = (a, b) => { const x = Buffer.from(String(a || '').toUpperCase()), y = Buffer.from(String(b || '').toUpperCase()); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+const omr = n => (Math.round(+n * 1000) / 1000).toFixed(3);
+const utcStamp = (d = new Date()) => d.toISOString().replace(/[-:T]/g, '').slice(0, 14); // yyyyMMddHHmmss
+
+async function config() {
+  const [a, b] = await Promise.all([db.doc('pay/amwal').get(), db.doc('paykeys/amwal').get()]);
+  const c = {...(a.data() || {}), key: (b.data() || {}).key};
+  if (!c.mid || !c.tid || !c.key) throw Object.assign(new Error('Amwal Pay is not set up'), {code: 503});
+  return {mid: String(c.mid).trim(), tid: String(c.tid).trim(), key: String(c.key).trim(), env: c.live ? 'live' : 'test'};
+}
+
+/* What the customer must pay. A gift is re-priced from the menu so nobody can lower it from the phone. */
+async function amountOf(o) {
+  if (o.giftFor) {
+    const g = (await db.doc('gifts/' + o.giftFor).get()).data();
+    if (!g || !Array.isArray(g.items) || !g.items.length) throw Object.assign(new Error('gift not found'), {code: 400});
+    let sum = 0;
+    for (const i of g.items) { const p = (await db.doc('products/' + i.pid).get()).data(); if (!p) throw Object.assign(new Error('item missing'), {code: 400}); sum += (+p.price || 0) * (+i.qty || 0); }
+    return +omr(sum);
+  }
+  /* A normal order: every line must cost at least the menu price (extras only add), and the total must match the lines. */
+  const items = Array.isArray(o.items) ? o.items : [];
+  if (!items.length) throw Object.assign(new Error('empty order'), {code: 400});
+  let sub = 0;
+  for (const i of items) {
+    const p = (await db.doc('products/' + i.pid).get()).data();
+    if (!p || +i.price + 0.0005 < (+p.price || 0) || !(+i.qty > 0)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
+    sub += +i.price * +i.qty;
+  }
+  const disc = Math.min(sub, Math.max(0, +o.disc || 0));
+  if (disc > 0) {
+    const c = o.coupon ? (await db.doc('coupons/' + o.coupon).get()).data() : null;
+    const max = !c ? 0 : c.type === 'percent' ? sub * (+c.value || 0) / 100 : Math.min(sub, +c.value || 0);
+    if (disc > max + 0.0005) throw Object.assign(new Error('discount not valid'), {code: 409});
+  }
+  let giftUse = Math.max(0, +o.giftUse || 0);
+  if (giftUse > 0) {
+    const g = o.gift ? (await db.doc('gifts/' + o.gift).get()).data() : null;
+    if (!g || giftUse > (+g.balance || 0) + 0.0005 + (o.giftDone ? giftUse : 0)) throw Object.assign(new Error('gift not valid'), {code: 409});
+  }
+  const total = sub - disc - giftUse;
+  if (Math.abs(total - (+o.total || 0)) > 0.0015) throw Object.assign(new Error('total does not match'), {code: 409});
+  return +omr(total);
+}
+
+const okBack = u => { try { const x = new URL(u); return (x.protocol === 'https:' && (x.hostname.endsWith('.github.io') || x.hostname.endsWith('.web.app') || x.hostname.endsWith('.firebaseapp.com'))) || (process.env.FUNCTIONS_EMULATOR === 'true' && /^(127\.0\.0\.1|localhost)$/.test(x.hostname)); } catch (e) { return false; } };
+
+async function start(req, res) {
+  const {id, back} = req.body || {};
+  if (!id || typeof id !== 'string') return res.status(400).json({error: 'id'});
+  const ref = db.doc('orders/' + id); const snap = await ref.get(); const o = snap.data();
+  if (!o) return res.status(404).json({error: 'order'});
+  if (o.paid) return res.json({paid: true});
+  if (o.pay !== 'online' || o.status === 'cancelled') return res.status(400).json({error: 'not an online order'});
+  if (o.payRef) { const r = await confirm(id).catch(() => null); if (r && r.ok) return res.json({paid: true}); } // paid on an earlier try
+  const c = await config(); const amount = await amountOf(o);
+  if (amount < 0.1) return res.status(400).json({error: 'amount below 0.100'});
+  const mref = `${id}-${Date.now().toString(36)}`; const when = new Date().toISOString();
+  const SecureHash = sign({Amount: omr(amount), CurrencyId: 512, MerchantId: c.mid, MerchantReference: mref, RequestDateTime: when, SessionToken: '', TerminalId: c.tid}, c.key);
+  await ref.update({payRef: mref, payAmount: amount, payEnv: c.env, ...(back && okBack(back) ? {payBack: back} : {})});
+  const self = `https://${REGION}-${process.env.GCLOUD_PROJECT}.cloudfunctions.net/amwal`;
+  res.json({script: HOSTS[c.env].script, box: {MID: c.mid, TID: c.tid, CurrencyId: 512, AmountTrxn: omr(amount), MerchantReference: mref, LanguageId: req.body.lang === 'en' ? 'en' : 'ar', PaymentViewType: 1, TrxDateTime: when, SessionToken: '', SecureHash, ReturnUrl: `${self}/return?o=${encodeURIComponent(id)}`, ContactInfoType: 4}});
+}
+
+/* Ask Amwal which payments exist for this order reference. */
+async function lookup(c, mref) {
+  const body = {merchantId: +c.mid || c.mid, merchantReference: mref, requestDateTime: utcStamp()};
+  body.secureHashValue = sign(body, c.key);
+  const r = await fetch(HOSTS[c.env].api + '/Transaction/GetByMerchantReference', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => null);
+  if (!j || !j.success) return null; // API not enabled or rejected: caller falls back to the signed response
+  return Array.isArray(j.data) ? j.data : [];
+}
+
+/* Confirm the payment for an order and mark it paid. data = the response Amwal gave the customer (optional). */
+async function confirm(id, data) {
+  const ref = db.doc('orders/' + id); const o = (await ref.get()).data();
+  if (!o) return {ok: false, why: 'order'};
+  if (o.paid) return {ok: true, o};
+  if (!o.payRef) return {ok: false, why: 'not started', o};
+  const c = await config(); const want = +o.payAmount;
+  let txn = null;
+  const list = await lookup(c, o.payRef).catch(() => null);
+  if (list) txn = list.find(t => String(t.responseCode) === '00' && !t.isRefunded && Math.abs(+t.amount - want) < 0.0005 && (!t.merchantReference || t.merchantReference === o.payRef));
+  if (!txn && data && data.secureHashValue) {
+    const f = {}; for (const k of CALLBACK_FIELDS) if (data[k] !== undefined && data[k] !== null) f[k] = data[k];
+    if (same(sign(f, c.key), data.secureHashValue) && String(f.responseCode) === '00' && f.merchantReference === o.payRef && Math.abs(+f.amount - want) < 0.0005) txn = {id: f.transactionId, via: 'signed response'};
+  }
+  if (!txn) return {ok: false, why: 'not paid', o};
+  const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || '')};
+  const b = db.batch();
+  if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
+  b.update(ref, upd); await b.commit();
+  return {ok: true, o: {...o, ...upd}};
+}
+
+const backTo = (o, id) => { const base = o && o.payBack && okBack(o.payBack) ? o.payBack.split('#')[0] : ''; return base ? `${base}#${o.giftFor ? 'gift-' + o.giftFor : 'track-' + id}` : ''; };
+
+exports.amwal = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutSeconds: 30}, async (req, res) => {
+  try {
+    const path = req.path.replace(/\/+$/, '');
+    if (path.endsWith('/start') && req.method === 'POST') return await start(req, res);
+    if (path.endsWith('/verify') && req.method === 'POST') { const r = await confirm(String(req.body?.id || ''), req.body?.data); return res.json({paid: r.ok, why: r.why}); }
+    if (path.endsWith('/return')) {
+      const id = String(req.query.o || ''); const data = {...req.query, ...(typeof req.body === 'object' ? req.body : {})};
+      const r = await confirm(id, data); const url = backTo(r.o, id);
+      return url ? res.redirect(302, url) : res.status(r.ok ? 200 : 402).send(r.ok ? 'تم الدفع، ارجع للتطبيق' : 'لم يكتمل الدفع');
+    }
+    res.status(404).json({error: 'not found'});
+  } catch (e) {
+    console.error(e);
+    const st = [400, 409, 503].includes(e.code) ? e.code : 500;
+    res.status(st).json({error: st === 503 ? 'not set up' : st === 409 ? e.message : 'failed'});
+  }
+});
+
+exports._test = {sign, utcStamp};

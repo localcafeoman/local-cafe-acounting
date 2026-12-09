@@ -37,6 +37,15 @@ service cloud.firestore {
       allow update: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
     }
 
+    // Online payment (Amwal Pay): the owner sets merchant and terminal ids; the secure key can be written but never read back (only the server function reads it).
+    match /pay/{id} {
+      allow read, write: if isStaff() && staffDoc().role == 'owner';
+    }
+    match /paykeys/{id} {
+      allow read: if false;
+      allow write: if isStaff() && staffDoc().role == 'owner';
+    }
+
     // Audit log: staff add a line about their own action; only the owner (or the audit permission) reads it; nobody edits or deletes it.
     match /audit/{id} {
       allow read: if can('audit');
