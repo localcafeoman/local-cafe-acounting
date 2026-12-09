@@ -84,7 +84,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos') || can('reports');
       allow create: if validOrder(request.resource.data) && (
-          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift'] && request.resource.data.paid == false && request.resource.data.staffId == '')
+          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift', 'online'] && request.resource.data.paid == false && request.resource.data.staffId == '')
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
       allow update: if can('orders') || can('pos') || (
           // The customer may change their own QR order until preparing starts.

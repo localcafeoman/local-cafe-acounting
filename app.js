@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796782607';
+import {DICT} from './i18n-dict.js?v=1796784141';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -84,7 +84,7 @@ const OSHORT = {car: 'سيارة', table: 'طاولة', delivery: 'توصيل'};
 const oTypes = () => { const st = S.settings; const l = [st.oCar !== false && 'car', st.oTable !== false && 'table', st.oDelivery && 'delivery'].filter(Boolean); return l.length ? l : ['car']; };
 const curType = () => oTypes().includes(ck.otype) ? ck.otype : oTypes().length === 1 ? oTypes()[0] : '';
 const carReq = () => !posMode && !cartMeta.gift && curType() === 'car';
-const otypeOf = o => o.otype || (o.source === 'pos' ? '' : 'car');
+const otypeOf = o => o.otype || (o.source === 'pos' || o.giftFor ? '' : 'car');
 let otAsked = false;
 function pickType(then) {
   const ts = oTypes(); if (ts.length === 1) { ck.otype = ts[0]; return then && then(); }
@@ -599,6 +599,7 @@ function bindPick(el, pick, onChange) {
 }
 const isOwner = () => me?.role === 'owner';
 const giftUsed = g => g.status === 'active' && (g.balance < g.amount || S.orders.some(o => o.gift === g.code && o.status !== 'cancelled'));
+const giftFrom = g => { if (g.from) return g.from; const o = S.orders.find(x => x.giftFor === g.code); return o ? [o.name, o.phone].filter(Boolean).join(' · ') : '—'; };
 const giftWhat = g => g.items?.length ? g.items.map(i => i.qty + '× ' + i.name).join('، ') : `رصيد ${omr(g.amount)} ر.ع`;
 const giftState = g => g.status === 'refunded' ? ['مسترجعة', 'g'] : g.status === 'pending' ? ['بانتظار الدفع', 'w'] : !giftUsed(g) ? ['مدفوعة · لم تُستلم بعد', 'ok'] : ['مدفوعة · تم استلامها', 'm'];
 async function giftOrderOf(gc) { return S.orders.find(o => o.giftFor === gc) || (await F.getDocs(F.query(F.collection(db, 'orders'), F.where('giftFor', '==', gc)))).docs.map(d => ({...d.data(), id: d.id}))[0]; }
@@ -632,7 +633,7 @@ function giftDelete(gc) {
   if (!isOwner()) return toast('حذف الهدايا لصاحب الكافيه فقط');
   const g = S.gifts.find(x => x.code === gc);
   if (g && giftUsed(g)) return toast('الهدية مستخدمة، ما يمكن حذفها');
-  sheet(`${sh('حذف الهدية')}<div class="sec"><p style="margin:0">متأكد تبي تحذف الهدية <b dir="ltr">${esc(gc)}</b>${g ? ` من <b>${esc(g.from)}</b> إلى <b>${esc(g.to)}</b>` : ''}؟ تنحذف الهدية وطلبها نهائياً، وما يمكن التراجع.</p><div class="row"><button class="btn sp" data-act="close">رجوع</button><button class="btn acc sp" id="gDelOk"><i data-lucide="trash-2"></i> حذف</button></div></div>`, el => {
+  sheet(`${sh('حذف الهدية')}<div class="sec"><p style="margin:0">متأكد تبي تحذف الهدية <b dir="ltr">${esc(gc)}</b>${g ? ` من <b>${esc(giftFrom(g))}</b> إلى <b>${esc(g.to)}</b>` : ''}؟ تنحذف الهدية وطلبها نهائياً، وما يمكن التراجع.</p><div class="row"><button class="btn sp" data-act="close">رجوع</button><button class="btn acc sp" id="gDelOk"><i data-lucide="trash-2"></i> حذف</button></div></div>`, el => {
     $('#gDelOk', el).onclick = async () => { $('#gDelOk', el).disabled = true;
       try { const o = await giftOrderOf(gc); const b = F.writeBatch(db); if (g) b.delete(F.doc(db, 'gifts', gc)); if (o) b.delete(F.doc(db, 'orders', o.id));
         await b.commit(); audit('حذف', 'هدية ' + gc, g ? omr(g.amount) : ''); S.rangeCache = {}; closeSheet(); toast('تم حذف الهدية'); render();
@@ -646,7 +647,7 @@ function giftRefund(gc) {
   if (giftUsed(g)) return toast('الهدية مستخدمة، ما يمكن استرجاعها');
   const pending = g.status === 'pending';
   sheet(`${sh(pending ? 'إلغاء الهدية' : 'استرجاع الهدية')}<div class="sec">${giftCardHTML({...g, balance: g.amount})}
-  <div class="tot"><div><span>من</span><b>${esc(g.from)}</b></div><div class="g"><span>${pending ? 'لم يُدفع بعد' : 'رجّع للزبون'}</span>${money(pending ? 0 : g.amount)}</div></div>
+  <div class="tot"><div><span>من</span><b>${esc(giftFrom(g))}</b></div><div class="g"><span>${pending ? 'لم يُدفع بعد' : 'رجّع للزبون'}</span>${money(pending ? 0 : g.amount)}</div></div>
   <div class="mute small">${pending ? 'تنلغي الهدية وطلبها.' : 'الهدية تتوقف فوراً، والمبلغ ينشال من مبيعات يوم البيع.'}</div>
   <button class="btn acc block" id="doRefund"><i data-lucide="undo-2"></i> ${pending ? 'إلغاء الهدية' : 'تأكيد الاسترجاع'}</button></div>`, el => {
     $('#doRefund', el).onclick = async () => { $('#doRefund', el).disabled = true;
@@ -667,43 +668,51 @@ function giftBuy() {
   <div class="grid2"><label class="f">اسم صديقك<input class="in" name="to" required></label><label class="f">واتساب صديقك<input class="in" name="toPhone" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <label class="f">رسالتك له<textarea class="in" name="msg" maxlength="160" placeholder="صباحك قهوة ☕"></textarea></label>
   <h3 style="margin-top:6px"><i data-lucide="user"></i> بياناتك</h3>
-  <div class="grid2"><label class="f">اسمك<input class="in" name="from" value="${esc(ck.name)}" required></label><label class="f">رقم الواتساب<input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
-  <div class="grid2"><label class="f">نوع سيارتك ولونها<input class="in" name="type" value="${esc([ck.color, ck.type].filter(Boolean).join(' '))}" placeholder="أبيض لاندكروزر"></label><label class="f">رقم اللوحة<input class="in" name="plate" value="${esc(ck.plate)}"></label></div>
-  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(0)}</span></div><div class="mute small">${S.settings.payOnline ? 'تدفعها أونلاين' : 'تدفعها للموظف عند سيارتك (نقدي أو شبكة)، وبعدها تتفعّل الهدية'}</div></div>
+  <div class="grid2"><label class="f"><span>اسمك <b class="req">*</b></span><input class="in" name="from" value="${esc(ck.name)}" required></label><label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
+  <p class="mute small" style="margin:-4px 0 0"><i data-lucide="eye-off" style="width:15px;height:15px;vertical-align:-3px"></i> بياناتك تظهر للمقهى فقط، وصديقك ما يعرف مين أهداه.</p>
+  <h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع <b class="req">*</b></h3><div id="gpay"></div>
+  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(0)}</span></div></div>
   <button class="btn acc block" style="min-height:54px"><i data-lucide="gift"></i> اطلب بطاقة الهدية</button></form>`, el => {
     const pick = {}; let amt = 0; const gItems = () => pickItems(pick);
     bindPick(el, pick, () => { amt = pickSum(gItems()); $('#gsum', el).innerHTML = money(amt); });
+    const st = S.settings; const hasBank = !!(st.bankHolder || st.bankName || st.bankPhone || st.bankAcct);
+    const gp = [hasBank && 'bank', st.payOnline && 'online'].filter(Boolean); let gpay = gp[0] || '';
+    const drawPay = () => { const box = $('#gpay', el); box.innerHTML = gp.length ? `<div class="payopts">${gp.map(k => `<button type="button" class="payopt ${gpay === k ? 'on' : ''}" data-gp="${k}"><span class="box">${gpay === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[k]}"></i><span class="sp">${k === 'bank' ? 'تحويل بنكي' : CPAY.online}</span></button>`).join('')}</div>${gpay === 'bank' ? bankBox() : ''}` : '<p class="pill w" style="white-space:normal">الدفع البنكي أو الأونلاين غير متاح حالياً، تواصل مع المقهى</p>'; icons();
+      const rc = $('#rcpt', box); if (rc) rc.onchange = () => { const fl = rc.files[0]; if (fl) readReceipt(fl, u => { receipt = u; drawPay(); }); }; };
+    $('#gpay', el).onclick = e => { const b = e.target.closest('[data-gp]'); if (b) { gpay = b.dataset.gp; drawPay(); } };
+    drawPay();
     $('#gf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
       const items = gItems(); if (!items.length) return toast('اختر الهدية من المنيو');
       if (amt > 50) return toast('الحد الأعلى للهدية 50 ر.ع');
       if (!d.from.trim() || !d.to.trim()) return toast('اكتب اسمك واسم صديقك');
-      if (phoneIntl(d.phone).length < 11) return toast('اكتب رقم واتساب صحيح');
-      if (!d.type.trim() && !d.plate.trim()) return toast('اكتب سيارتك عشان نجيك ونستلم المبلغ');
+      if (phoneIntl(d.phone).length < 11) return toast('الرجاء إدخال رقم واتساب صحيح');
+      if (!gpay) return toast('الدفع غير متاح حالياً، تواصل مع المقهى');
+      if (gpay === 'bank' && !receipt) { toast('الرجاء إرفاق إيصال التحويل'); $('#gpay .upl', el)?.scrollIntoView({block: 'center'}); return; }
       const btn = $('#gf button.acc', el); btn.disabled = true;
-      Object.assign(ck, {name: d.from.trim(), phone: d.phone.trim(), plate: d.plate.trim()});
+      Object.assign(ck, {name: d.from.trim(), phone: d.phone.trim()});
       const gc = code(10);
-      const g = {from: d.from.trim(), to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), items, amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
+      const g = {from: '', to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), items, amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
       try {
         await F.setDoc(F.doc(db, 'gifts', gc), g);
-        const o = mkOrder({items: [{pid: 'gift', name: `هدية لـ ${g.to}: ${items.map(i => i.qty + '× ' + i.name).join('، ')}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {color: '', type: d.type.trim(), plate: d.plate.trim()}, pay: 'atcar', source: 'qr', name: g.from, phone: d.phone.trim(), note: 'هدية: ادفع وفعّل البطاقة'});
-        Object.assign(o, {staffId: '', giftDone: false, paid: false, giftFor: gc, vat: 0});
+        const o = mkOrder({items: [{pid: 'gift', name: `هدية لـ ${g.to}: ${items.map(i => i.qty + '× ' + i.name).join('، ')}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {}, pay: gpay, source: 'qr', name: d.from.trim(), phone: d.phone.trim(), note: gpay === 'bank' ? 'هدية: تأكد من إيصال التحويل وفعّل البطاقة' : 'هدية: دفع أونلاين'});
+        Object.assign(o, {staffId: '', giftDone: false, paid: false, giftFor: gc, vat: 0}); if (gpay === 'bank') o.receipt = receipt;
         const ref = F.doc(F.collection(db, 'orders'));
         await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n; tx.set(cRef, {n}); tx.set(ref, strip(o)); });
         try { const mine = JSON.parse(localStorage.getItem('lc.gifts') || '[]'); mine.push(gc); localStorage.setItem('lc.gifts', JSON.stringify(mine.slice(-20))); } catch (er) {}
-        closeSheet(); go('gift-' + gc);
+        receipt = ''; closeSheet(); go('gift-' + gc);
       } catch (er) { btn.disabled = false; fail(er); }
     };
   });
 }
 function giftShare(g) {
   const url = baseURL() + '#gift-' + g.code;
-  const text = `${g.to} 🎁 وصلتك هدية من ${g.from} في لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك: ${url}`;
+  const text = `${g.to} 🎁 وصلتك هدية من لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك: ${url}`;
   sheet(`${sh('هديتك جاهزة')}<div class="sec">${giftCardHTML(g)}
   <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>
   <a class="btn wa block" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a></div>`);
 }
 const giftCardHTML = g => `<div class="giftcard"><div class="ribbon"></div><div class="row"><img src="logo-white.png" alt="Local"><span class="sp"></span><span class="pill" style="background:rgb(255 255 255/.15);color:#fff">بطاقة هدية</span></div>
-  <div style="margin-top:56px;display:grid;gap:6px"><div>إلى <b>${esc(g.to)}</b></div>${g.items?.length ? `<div class="gitems">${g.items.map(i => `<span><b class="num">${i.qty}×</b> ${esc(i.name)}</span>`).join('')}</div>` : `<div class="amt num">${omr(g.balance)} <small style="font-size:18px">ر.ع</small></div>`}<div style="opacity:.9">${esc(g.msg || 'قهوتك علينا ☕')}</div><div class="small" style="opacity:.8">من ${esc(g.from)} · الكود <b dir="ltr">${esc(g.code)}</b></div></div></div>`;
+  <div style="margin-top:56px;display:grid;gap:6px"><div>إلى <b>${esc(g.to)}</b></div>${g.items?.length ? `<div class="gitems">${g.items.map(i => `<span><b class="num">${i.qty}×</b> ${esc(i.name)}</span>`).join('')}</div>` : `<div class="amt num">${omr(g.balance)} <small style="font-size:18px">ر.ع</small></div>`}<div style="opacity:.9">${esc(g.msg || 'قهوتك علينا ☕')}</div><div class="small" style="opacity:.8">${g.from ? `من ${esc(g.from)} · ` : ''}الكود <b dir="ltr">${esc(g.code)}</b></div></div></div>`;
 let giftUnsub = null, giftId = '', giftDoc;
 const myGift = c => { try { return JSON.parse(localStorage.getItem('lc.gifts') || '[]').includes(c); } catch (e) { return false; } };
 function renderGift(c) {
@@ -712,11 +721,11 @@ function renderGift(c) {
   const g = giftDoc; if (g === undefined) return renderSplash();
   const sender = myGift(c); const pending = g && g.status === 'pending';
   const url = baseURL() + '#gift-' + c;
-  const text = g ? `${g.to} 🎁 وصلتك هدية من ${g.from} في لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك واطلب اللي تبي: ${url}` : '';
+  const text = g ? `${g.to} 🎁 وصلتك هدية من لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك واطلب اللي تبي: ${url}` : '';
   const shown = g ? {...g, balance: pending ? g.amount : g.balance} : null;
   let body;
   if (!g) body = '<div class="empty">رابط الهدية غير صحيح</div><a class="btn pri" href="#menu">المنيو</a>';
-  else if (pending && sender) body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill w" style="margin:auto"><i data-lucide="clock"></i> بانتظار الدفع</span><b>جاري نجيك لسيارتك</b><span class="mute">ادفع قيمة الهدية للموظف (نقدي أو شبكة)، وأول ما يأكّد الدفع تتفعّل البطاقة هنا تلقائياً ويطلع لك زر الإرسال لصديقك.</span></div><a class="btn block" href="#menu"><i data-lucide="coffee"></i> رجوع للمنيو</a>`;
+  else if (pending && sender) body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill w" style="margin:auto"><i data-lucide="clock"></i> بانتظار تأكيد الدفع</span><b>استلمنا طلب الهدية</b><span class="mute">أول ما يتأكد المقهى من الدفع، تتفعّل البطاقة هنا تلقائياً ويطلع لك زر الإرسال لصديقك.</span></div><a class="btn block" href="#menu"><i data-lucide="coffee"></i> رجوع للمنيو</a>`;
   else if (pending) body = `<div class="card pad empty">هذه الهدية لم تتفعّل بعد</div><a class="btn pri" href="#menu">المنيو</a>`;
   else if (sender && g.balance > 0) body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> الهدية مفعّلة</span><b>أرسلها لـ ${esc(g.to)}</b></div>
   <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>
@@ -917,10 +926,10 @@ function orderCard(o) {
   const col = (CAR_COLORS.find(c => c[0] === o.car?.color) || [, 'transparent'])[1];
   const next = {new: ['preparing', 'ابدأ التحضير', 'coffee'], preparing: ['ready', 'جاهز، في الطريق', 'car'], ready: ['delivered', 'تم التسليم', 'check']}[o.status];
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
-  const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : 'روح للسيارة، استلم المبلغ، وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
+  const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : o.pay === 'bank' ? 'تأكد من إيصال التحويل ثم فعّل الهدية. ما يحتاج تحضير' : o.pay === 'online' ? 'دفع أونلاين: تأكد من الدفع ثم فعّل الهدية' : 'استلم المبلغ وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
     : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية · مدفوع ✓</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ر.ع)` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ر.ع` : ' شي'}</small></span></div>` : '';
   return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="sp"></span><span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
-  ${otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
+  ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
   <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
@@ -1358,7 +1367,7 @@ function vGifts() {
   return PH('الهدايا', 'بطاقات هدية رقمية تُرسل برابط على الواتساب', `<button class="btn pri" data-act="gift-staff"><i data-lucide="gift"></i> إصدار هدية</button>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="gift"></i> هدايا مباعة</span><span class="v">${omr(sold.reduce((a, g) => a + g.amount, 0))}<small>ر.ع</small></span><span class="small" style="color:#dbeaf6">${sold.length} بطاقة · تنحسب في المبيعات وقت الاستلام</span></div><div class="card kpi"><span class="l"><i data-lucide="hourglass"></i> رصيد غير مستخدم</span><span class="v">${omr(liab)}<small>ر.ع</small></span><span class="small mute">${act.length} بطاقة فعالة</span></div></div>
   <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button></div>
-  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(g.from)}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
+  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(giftFrom(g))}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
 }
 function giftStaff() {
   sheet(`${sh('إصدار بطاقة هدية')}<form id="gs" class="sec" novalidate><div class="grid2"><label class="f">من<input class="in" name="from" value="Local Cafe"></label><label class="f">إلى<input class="in" name="to" required></label></div>

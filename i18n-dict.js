@@ -1,5 +1,16 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "أول ما يتأكد المقهى من الدفع، تتفعّل البطاقة هنا تلقائياً ويطلع لك زر الإرسال لصديقك.": "Once the caf\u00e9 confirms payment, the card activates here and a button appears to send it to your friend.",
+  "استلم المبلغ وفعّل الهدية. ما يحتاج تحضير": "Collect the amount and activate the gift. No preparation needed",
+  "استلمنا طلب الهدية": "We received your gift order",
+  "الدفع البنكي أو الأونلاين غير متاح حالياً، تواصل مع المقهى": "Bank transfer or online payment is not available right now, contact the caf\u00e9",
+  "الدفع غير متاح حالياً، تواصل مع المقهى": "Payment is not available right now, contact the caf\u00e9",
+  "بانتظار تأكيد الدفع": "Awaiting payment confirmation",
+  "بياناتك تظهر للمقهى فقط، وصديقك ما يعرف مين أهداه.": "Only the caf\u00e9 sees your details; your friend will not know who sent it.",
+  "تأكد من إيصال التحويل ثم فعّل الهدية. ما يحتاج تحضير": "Check the transfer receipt, then activate the gift. No preparation needed",
+  "دفع أونلاين: تأكد من الدفع ثم فعّل الهدية": "Online payment: confirm it, then activate the gift",
+  "طريقة الدفع": "Payment method",
+  "اسمك": "Your name",
   "إعدادات نقاط الولاء": "Loyalty settings",
   "ابحث: رقم طلب، صنف، عملية...": "Search: order no., item, action...",
   "استبدال المنيو بالكامل": "Whole menu replaced",
