@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796780440';
+import {DICT} from './i18n-dict.js?v=1796781514';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -54,9 +54,9 @@ const baseURL = () => location.origin + location.pathname.replace(/index\.html$/
 /* ---------- permissions ---------- */
 const PERMS = [
   ['dashboard', 'الداشبورد', 'layout-dashboard'], ['orders', 'الطلبات', 'receipt'], ['pos', 'طلب من الكاشير', 'store'],
-  ['sales', 'المبيعات', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['finance', 'المالية', 'landmark'], ['reports', 'التقارير', 'chart-pie'], ['customers', 'العملاء', 'users'],
+  ['sales', 'المبيعات', 'chart-column'], ['purchases', 'المشتريات', 'package'], ['finance', 'المالية', 'landmark'], ['customers', 'العملاء', 'users'],
   ['products', 'الأصناف والأقسام', 'coffee'], ['coupons', 'الكوبونات', 'ticket-percent'], ['gifts', 'الهدايا', 'gift'],
-  ['staff', 'الموظفين والصلاحيات', 'user-cog'], ['settings', 'الإعدادات', 'settings']];
+  ['staff', 'الموظفين والصلاحيات', 'user-cog'], ['reports', 'التقارير', 'chart-pie'], ['settings', 'الإعدادات', 'settings']];
 /* Permissions that are not pages. */
 const XPERMS = [['invedit', 'تعديل وحذف الفواتير']]; const ALLP = [...PERMS, ...XPERMS];
 /* Sidebar groups: a section with its sub pages (route or action). */
@@ -1482,7 +1482,7 @@ document.addEventListener('click', e => {
     'acc-new': () => accForm(), 'acc-edit': () => accForm(d.id), 'acc-stmt': () => accStmt(d.id), 'tx-new': () => txForm(d.k),
     'tx-del': async () => { const t = S.txns.find(x => x.id === d.id); if (!t) return; try { const b = F.writeBatch(db); S.txns.filter(x => t.ref && x.ref === t.ref).forEach(x => b.delete(F.doc(db, 'txns', x.id))); b.delete(F.doc(db, 'txns', t.id)); await b.commit(); toast('تم الحذف'); closeSheet(); } catch (er) { fail(er); } },
     'po-new': () => poForm(), 'po-edit': () => poForm(d.id), 'po-receive': () => poReceive(d.id),
-    grp: () => { const g = t.closest('.grp'), open = !g.classList.contains('open'); g.classList.toggle('open', open); (open ? openGrp : closedGrp).add(d.g); (open ? closedGrp : openGrp).delete(d.g); },
+    grp: () => { const g = t.closest('.grp'), open = !g.classList.contains('open'); if (open) { /* one group open at a time */ document.querySelectorAll('.nav .grp.open').forEach(x => x !== g && x.classList.remove('open')); Object.keys(SUB).forEach(k => { if (k !== d.g) { openGrp.delete(k); closedGrp.add(k); } }); } g.classList.toggle('open', open); (open ? openGrp : closedGrp).add(d.g); (open ? closedGrp : openGrp).delete(d.g); },
     drawer: () => { drawer = !drawer; $('.shell')?.classList.toggle('drawer', drawer); },
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
