@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796843203';
+import {DICT} from './i18n-dict.js?v=1796843909';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -785,7 +785,7 @@ function giftShare(g) {
   const url = baseURL() + '#gift-' + g.code;
   const text = `${g.to} 🎁 وصلتك هدية من لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك: ${url}`;
   sheet(`${sh('هديتك جاهزة')}<div class="sec">${giftCardHTML(g)}
-  <div class="linkbox"><code>${esc(url)}</code><button class="btn sm" data-copy="${esc(url)}"><i data-lucide="copy"></i></button></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="btn pri" data-act="gift-pdf" data-code="${esc(g.code)}"><i data-lucide="file-down"></i> تحميل البطاقة</button><button type="button" class="btn" data-copy="${esc(url)}"><i data-lucide="copy"></i> نسخ رابط البطاقة</button></div>
   <a class="btn wa block" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a></div>`);
 }
 const giftItemsText = g => g.items?.length ? g.items.map(i => `${i.qty}× ${i.name}`).join('، ') : `${omr(g.balance ?? g.amount)} ر.ع`;
@@ -812,6 +812,24 @@ async function giftImage(g) {
   x.font = F(700, 46); x.textAlign = 'right'; x.fillText('الكود', W * (1 - .038), H * .86);
   x.font = F(800, 56); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText(String(g.code).split('').join(String.fromCharCode(8202)), W * (.572 + .153), H * (.818 + .043));
   return new Promise(res => cv.toBlob(res, 'image/jpeg', .93));
+}
+/* The gift card as a PDF the size of a bank card (85.6 × 54 mm), ready to print. */
+async function giftPDF(c) {
+  const g = giftDoc && giftDoc.code === c ? giftDoc : (S.gifts.find(x => x.code === c || x.id === c) || await fetchGift(c)); if (!g) return toast('الهدية غير موجودة');
+  const blob = await giftImage({...g, code: c}); if (!blob) return toast('تعذّر تجهيز البطاقة');
+  const jpg = new Uint8Array(await blob.arrayBuffer()); const iw = 1581, ih = 995, W = 242.65, H = +(W * ih / iw).toFixed(2);
+  const enc = new TextEncoder(); const parts = []; let len = 0; const off = [];
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const content = `q ${W} 0 0 ${H} 0 0 cm /Im1 Do Q`;
+  add('%PDF-1.4\n');
+  const obj = (n, body) => { off[n] = len; add(`${n} 0 obj\n`); body(); add('\nendobj\n'); };
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  obj(3, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>`));
+  obj(4, () => add(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`));
+  obj(5, () => { add(`<< /Type /XObject /Subtype /Image /Width ${iw} /Height ${ih} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`); add(jpg); add('\nendstream'); });
+  const xr = len; add(`xref\n0 6\n0000000000 65535 f \n${[1, 2, 3, 4, 5].map(n => String(off[n]).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xr}\n%%EOF`);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(parts, {type: 'application/pdf'})); a.download = `LocalCafe-gift-${c}.pdf`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500); toast('تم تحميل البطاقة');
 }
 async function giftDownload(c) {
   const g = giftDoc && giftDoc.code === c ? giftDoc : await fetchGift(c); if (!g) return toast('الهدية غير موجودة');
@@ -1498,7 +1516,7 @@ function vGifts() {
   <div class="ordact"><button class="btn pri" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="check"></i> تأكدت من الدفع، فعّل الهدية</button></div>
   ${isOwner() ? `<div class="ordtools"><button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button></div>` : ''}</article>`).join('')}</div>` : ''; })()}
   <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button></div>
-  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(giftFrom(g))}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' && g.items?.length && !giftUsed(g) && g.balance > 0 ? `<button class="btn sm pri" data-act="gift-hand" data-code="${esc(g.code)}" title="الزبون في المقهى: يتحول طلب نشط مدفوع"><i data-lucide="hand-heart"></i> تسليم الهدية</button>` : ''}${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share=""${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
+  <div class="card">${S.gifts.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الكود</th><th>من</th><th>إلى</th><th>الهدية</th><th>التاريخ</th><th class="n">القيمة</th><th>الحالة</th><th></th></tr></thead><tbody>${S.gifts.slice().sort((a, b) => b.at - a.at).map(g => { const st = giftState(g); const locked = g.status === 'refunded' || giftUsed(g); return `<tr><td dir="ltr" style="text-align:end"><b>${esc(g.code)}</b></td><td>${esc(giftFrom(g))}</td><td>${esc(g.to)}</td><td class="small">${esc(giftWhat(g))}</td><td class="mute">${fmtDate(g.at)}</td><td class="n">${omr(g.amount)}</td><td><span class="pill ${st[1]}">${st[0]}</span></td><td class="n" style="white-space:nowrap">${g.status === 'active' && g.items?.length && !giftUsed(g) && g.balance > 0 ? `<button class="btn sm pri" data-act="gift-hand" data-code="${esc(g.code)}" title="الزبون في المقهى: يتحول طلب نشط مدفوع"><i data-lucide="hand-heart"></i> تسليم الهدية</button>` : ''}${g.status === 'active' ? `<button class="btn sm icon ghost" data-gift-share="${esc(g.code)}" aria-label="مشاركة"><i data-lucide="share-2"></i></button>` : ''}${isOwner() && !locked ? `<button class="btn sm icon ghost" data-act="gift-edit" data-code="${esc(g.code)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon ghost" data-act="gift-refund" data-code="${esc(g.code)}" aria-label="استرجاع"><i data-lucide="undo-2"></i></button>` : ''}${isOwner() && !giftUsed(g) ? `<button class="btn sm icon ghost" data-act="gift-del" data-code="${esc(g.code)}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا توجد هدايا</div>'}</div>`;
 }
 function giftStaff() {
   sheet(`${sh('إصدار بطاقة هدية')}<form id="gs" class="sec" novalidate><div class="grid2"><label class="f">من<input class="in" name="from" value="Local Cafe"></label><label class="f">إلى<input class="in" name="to" required></label></div>
@@ -1676,7 +1694,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });

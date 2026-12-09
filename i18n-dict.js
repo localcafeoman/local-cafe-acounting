@@ -1,5 +1,9 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "تحميل البطاقة": "Download card",
+  "نسخ رابط البطاقة": "Copy card link",
+  "تم تحميل البطاقة": "Card downloaded",
+  "تعذّر تجهيز البطاقة": "Could not prepare the card",
   "حمّل": "Download",
   "حمّل PDF": "Download PDF",
   "انسخ الرابط": "Copy link",
