@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796831234';
+import {DICT} from './i18n-dict.js?v=1796842051';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -438,6 +438,7 @@ function renderLanding() {
   const soc = SOC.filter(x => String(st[x[0]] || '').trim());
   APP.html = `<div class="land">
   <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
+   ${me ? '<button type="button" class="btn sm lback" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
    <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
    ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
@@ -462,7 +463,7 @@ function renderMenu(bannerText) {
   const [gi, gt] = greeting(); const best = bestSellers();
   const n = cartCount();
   APP.html = `<div class="cust">
-  <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : ''}<span class="sp"></span>
+  <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : me ? '<button class="btn sm" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}<span class="sp"></span>
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
@@ -1634,7 +1635,7 @@ document.addEventListener('click', e => {
   if (d.giftShare) return giftShare(S.gifts.find(g => g.code === d.giftShare));
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
