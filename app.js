@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796844334';
+import {DICT} from './i18n-dict.js?v=1796845282';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -880,16 +880,14 @@ function renderGift(c) {
   const url = baseURL() + '#gift-' + c;
   const text = g ? `${g.to} 🎁 وصلتك هدية من لوكال كافيه!\n${g.msg ? g.msg + '\n' : ''}افتح هديتك واطلب اللي تبي: ${url}` : '';
   const shown = g ? {...g, balance: pending ? g.amount : g.balance} : null;
-  const dlBtn = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-act="gift-dl" data-code="${esc(c)}" style="min-height:50px;padding:0 10px"><i data-lucide="download"></i> حمّل بطاقة الهدية</button><button class="btn" data-copy="${esc(url)}" style="min-height:50px;padding:0 10px"><i data-lucide="link"></i> انسخ رابط الهدية</button></div>`;
+  const dlBtn = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button class="btn" data-act="gift-dl" data-code="${esc(c)}" style="min-height:50px;padding:0 10px"><i data-lucide="download"></i> تحميل البطاقة</button><button class="btn" data-copy="${esc(url)}" style="min-height:50px;padding:0 10px"><i data-lucide="link"></i> نسخ رابط الهدية</button></div>`;
   let body;
   if (!g) body = '<div class="empty">رابط الهدية غير صحيح</div><a class="btn pri" href="#menu">المنيو</a>';
-  else if (pending && sender) body = `${giftCardHTML(shown)}${dlBtn}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> تم إنشاء البطاقة بنجاح</span><span class="mute">سوف نقوم بالتواصل مع المُهدى له عبر الواتساب، وفي حال وجود أي ملاحظات سنتواصل معكم. شكراً لكم</span></div><a class="btn block" href="#menu"><i data-lucide="coffee"></i> رجوع للمنيو</a>`;
+  else if (sender && (pending || g.balance > 0)) body = `${giftCardHTML(shown)}${dlBtn}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> تم إنشاء البطاقة بنجاح</span><span class="mute">يمكنك الاحتفاظ برابط أو صورة البطاقة بالضغط على الأيقونات لحفظ حقك.. وسوف يتواصل المقهى لتسليم الهدية لصديقك نيابةً عنك.. شكراً لك 😉</span></div><a class="btn block" href="#menu"><i data-lucide="coffee"></i> رجوع للمنيو</a>`;
   else if (pending) body = `<div class="card pad empty">هذه الهدية لم تتفعّل بعد</div><a class="btn pri" href="#menu">المنيو</a>`;
-  else if (sender && g.balance > 0) body = `${giftCardHTML(shown)}${dlBtn}<div class="card pad" style="display:grid;gap:10px;text-align:center"><span class="pill ok" style="margin:auto"><i data-lucide="check"></i> الهدية مفعّلة</span><b>أرسلها لـ ${esc(g.to)}</b></div>
-  <a class="btn wa block" style="min-height:54px" href="${esc(waLink(g.toPhone || '', text))}" target="_blank" rel="noopener"><i data-lucide="message-circle"></i> أرسلها على الواتساب</a>`;
   else body = `${giftCardHTML(shown)}${g.balance > 0 ? `<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>استلم هديتك</b><span class="mute">${g.items?.length ? 'اضغط «استلم هديتك» وأرسل الطلب. لو بتنتظر في السيارة اكتب رقمها ونجيبها لك، أو تعال الكاونتر.' : 'اختر قهوتك ويتطبق رصيد الهدية تلقائياً، أو اعرض الرمز للكاشير.'}</span><div class="qrbox" id="gq"></div></div>
   <button class="btn pri block" data-act="use-gift" data-code="${esc(c)}" style="min-height:54px"><i data-lucide="coffee"></i> ${g.items?.length ? 'استلم هديتك' : 'اطلب الحين'}</button>` : (g.status === 'refunded' ? '<div class="pill m" style="margin:auto">تم استرجاع هذه الهدية</div>' : '<div class="pill g" style="margin:auto">تم استلام الهدية</div>')}`;
-  if (g && me && can('gifts')) { /* staff scanned the card: show its state and the hand-over button */
+  if (g && me && can('gifts') && !sender) { /* staff scanned the card: show its state and the hand-over button */
     const dead = giftDead(g), used = !dead && g.status === 'active' && giftUsed(g) && g.items?.length;
     body = `${giftCardHTML(shown)}<div class="card pad" style="display:grid;gap:10px;text-align:center"><b>${esc(g.to || '')}</b>
     ${g.status === 'pending' ? '<span class="pill w" style="margin:auto">بانتظار التفعيل، ما تنصرف قبل التأكد من الدفع</span>'

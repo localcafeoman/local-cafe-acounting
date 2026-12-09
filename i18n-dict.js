@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "يمكنك الاحتفاظ برابط أو صورة البطاقة بالضغط على الأيقونات لحفظ حقك.. وسوف يتواصل المقهى لتسليم الهدية لصديقك نيابةً عنك.. شكراً لك": "Keep the gift link or card picture using the buttons above, just in case. The café will contact your friend and deliver the gift on your behalf. Thank you",
+  "نسخ رابط الهدية": "Copy gift link",
+  "يمكنك الاحتفاظ برابط أو صورة البطاقة بالضغط على الأيقونات لحفظ حقك.. وسوف يتواصل المقهى لتسليم الهدية لصديقك نيابةً عنك.. شكراً لك 😉": "Keep the gift link or card picture using the buttons above, just in case. The café will contact your friend and deliver the gift on your behalf. Thank you 😉",
   "، غير صالحة": ", not valid",
   "افتح «طلب من الكاشير» واكتب الكود": "Open “Cashier order” and enter code",
   "الكاميرا غير متاحة على هذا الجهاز، اكتب الكود": "No camera on this device, type the code",
