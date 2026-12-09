@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796790818';
+import {DICT} from './i18n-dict.js?v=1796831234';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -430,20 +430,20 @@ const SOC = [
   ['socX', 'إكس (تويتر)', 'x', v => isURL(v) ? v.trim() : 'https://x.com/' + handle(v), 'اسم الحساب أو الرابط']
 ];
 const socIcon = ic => SOC_IC[ic] || `<i data-lucide="${ic}"></i>`;
-const LAND_IC = {table: 'armchair', car: 'car-front', delivery: 'bike'};
+const LAND_EM = {table: '🍽️', car: '🚗', delivery: '🛵'};
 function renderLanding() {
   const st = S.settings; const b = S.brand || {};
   document.title = st.name || 'Local Cafe';
   const types = ['table', 'car', 'delivery'].filter(k => oTypes().includes(k));
   const soc = SOC.filter(x => String(st[x[0]] || '').trim());
-  APP.html = `<div class="land ${b.bg ? '' : 'nobg'}"><div class="lbg"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}></div>${langBtn('btn sm langfloat')}
-  <header class="lhead">
+  APP.html = `<div class="land">
+  <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
    <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
    ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
   </header>
   <main class="lbody">
-   ${[...types.map(k => [k, LAND_IC[k], OTYPE[k][0]]), ['gift', 'gift', 'أهدِ صديق']].map(([k, ic, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic"><i data-lucide="${ic}"></i></span><b>${l}</b><span class="lchev"><i data-lucide="chevron-left"></i></span></button>`).join('')}
+   ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
   icons();
