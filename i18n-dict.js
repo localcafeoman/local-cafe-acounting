@@ -1,5 +1,11 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "تم إنشاء البطاقة بنجاح": "Gift card created successfully",
+  "سوف نقوم بالتواصل مع المُهدى له عبر الواتساب، وفي حال وجود أي ملاحظات سنتواصل معكم. شكراً لكم": "We will contact the recipient on WhatsApp, and we will contact you if anything comes up. Thank you",
+  "حمّل بطاقة الهدية": "Download gift card",
+  "تم تنزيل بطاقة الهدية": "Gift card downloaded",
+  "تعذّر تجهيز الصورة": "Could not prepare the image",
+  "الهدية غير موجودة": "Gift not found",
   "إلى:": "To:",
   "اضغط لتشغيل الصوت": "Tap to turn on sound",
   "التنبيه الصوتي يعمل دائماً، أي طلب جديد يرن مباشرة": "Sound alerts are always on; every new order rings",
