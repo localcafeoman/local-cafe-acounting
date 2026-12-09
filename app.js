@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796842781';
+import {DICT} from './i18n-dict.js?v=1796843203';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1686,4 +1686,24 @@ setInterval(() => { const r = route(); if (me && r === 'orders' && !$('#layer').
 
 applyLang();
 render();
+/* New release check: an open staff screen picks up a new version by itself (when nobody is typing),
+   so nobody has to clear the cache after an update. */
+const MY_V = (document.querySelector('script[src*="app.js"]')?.getAttribute('src') || '').split('v=')[1] || '';
+let newV = false;
+async function checkUpdate() {
+  if (!MY_V || newV || CUST) return;
+  try {
+    const h = await (await fetch('./index.html?u=' + Date.now(), {cache: 'no-store'})).text();
+    const v = (h.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (v && v !== MY_V) { newV = true; reloadWhenIdle(); }
+  } catch (e) {}
+}
+function reloadWhenIdle() {
+  const busy = () => document.activeElement?.matches('input, textarea, select') || $('#layer .sheet') || document.body.classList.contains('printing');
+  if (!busy()) return location.reload();
+  setTimeout(reloadWhenIdle, 5000);
+}
+setInterval(checkUpdate, 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setTimeout(checkUpdate, 8000);
 }
