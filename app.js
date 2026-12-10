@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796872987';
+import {DICT} from './i18n-dict.js?v=1796875065';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -627,7 +627,7 @@ async function placeOrder() {
   const t = totals(); const pay = posMode ? ck.pay : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
   const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: posMode || curType() === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: ck.phone.trim(), note: ck.note.trim()});
-  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode; if (!posMode && pay === 'bank') o.receipt = receipt;
+  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode && pay !== 'online'; if (!posMode && pay === 'bank') o.receipt = receipt;
   if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
   placing = true;
   if (editing && !posMode) {
@@ -649,7 +649,7 @@ async function placeOrder() {
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; receipt = ''; closeSheet();
     try { const mine = JSON.parse(localStorage.getItem('lc.mine') || '[]'); mine.push(ref.id); localStorage.setItem('lc.mine', JSON.stringify(mine.slice(-10))); } catch (e) {}
-    if (posMode) { toast(`تم تسجيل الطلب رقم ${o.no}`); go('orders'); } else { go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
+    if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
   } catch (e) { fail(e); } finally { placing = false; }
 }
 /* Take the gift amount off the card. Returns false (and changes nothing) when the card no longer has enough,
@@ -665,7 +665,7 @@ async function useGift(o) {
 /* Online payment (Amwal Pay). The café's secure key lives only on the server (Cloud Function):
    the phone asks it for a signed payment box, the customer pays in Amwal's own window,
    and the server checks with Amwal before the order is marked paid. */
-const waitPay = o => o.pay === 'online' && !o.paid && o.source === 'qr';
+const waitPay = o => o.pay === 'online' && !o.paid && !o.giftFor; /* waiting for Amwal Pay (customer or cashier) */
 async function reportNow() {
   if (!S.rmail?.hasPass) return toast('احفظ بيانات الإيميل أول');
   toast('جاري إرسال التقرير…');
