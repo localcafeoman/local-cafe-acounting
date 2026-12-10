@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796930553';
+import {DICT} from './i18n-dict.js?v=1796932149';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -491,6 +491,27 @@ const SOC = [
 ];
 const socIcon = ic => SOC_IC[ic] || `<i data-lucide="${ic}"></i>`;
 const LAND_EM = {table: '🍽️', car: '🚗', delivery: '🛵'};
+/* ---------- opening hours (Settings › أوقات العمل), two periods a day, in Oman time ---------- */
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const hm = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const t12 = mins => { mins %= 1440; const h = Math.floor(mins / 60), m = mins % 60; return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'ص' : 'م'}`; };
+const dayPeriods = (H, d) => { const x = H['d' + d] || {}; if (x.off) return []; return [[x.a1, x.b1], [x.a2, x.b2]].map(([a, b]) => [hm(a), hm(b)]).filter(([a, b]) => a !== null && b !== null).map(([a, b]) => [a, b <= a ? b + 1440 : b]); };
+const hoursSet = H => H && DAYS.some((_, d) => H['d' + d]?.off || dayPeriods(H, d).length);
+function openState(H) {
+  const om = new Date(Date.now() + 4 * 3600e3); const d = om.getUTCDay(); const now = om.getUTCHours() * 60 + om.getUTCMinutes();
+  for (const [a, b] of dayPeriods(H, d)) if (now >= a && now < b) return {open: true, until: b};
+  for (const [a, b] of dayPeriods(H, (d + 6) % 7)) if (b > 1440 && now < b - 1440) return {open: true, until: b};
+  for (let k = 0; k < 7; k++) { const dd = (d + k) % 7; const next = dayPeriods(H, dd).map(p => p[0]).filter(a => k || a > now).sort((x, y) => x - y)[0]; if (next !== undefined) return {open: false, at: next, day: k === 0 ? '' : k === 1 ? 'بكرة' : DAYS[dd]}; }
+  return {open: false};
+}
+function hoursHTML(st) {
+  const H = st.hours; if (!hoursSet(H)) return '';
+  const s = openState(H); const today = new Date(Date.now() + 4 * 3600e3).getUTCDay();
+  const order = [...Array(7)].map((_, k) => (today + k) % 7);
+  return `<details class="lhours"><summary><span class="hdot ${s.open ? 'on' : ''}"></span><b>${s.open ? 'مفتوح الآن' : 'مغلق الآن'}</b>${s.open ? `<span>· يسكّر ${t12(s.until)}</span>` : s.at !== undefined ? `<span>· يفتح ${s.day ? s.day + ' ' : ''}${t12(s.at)}</span>` : ''}<i data-lucide="chevron-down"></i></summary>
+  <ul>${order.map(d => { const ps = dayPeriods(H, d); return `<li class="${d === today ? 'today' : ''}"><span>${DAYS[d]}</span><span class="num">${ps.length ? ps.map(([a, b]) => `${t12(a)} – ${t12(b)}`).join('<br>') : 'مغلق'}</span></li>`; }).join('')}</ul></details>`;
+}
+
 function renderLanding() {
   const st = S.settings; const b = S.brand || {};
   document.title = st.name || 'Local Cafe';
@@ -502,6 +523,8 @@ function renderLanding() {
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
    <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
    ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
+   ${st.showRate !== false && st.rN > 0 ? `<div class="lrate" aria-label="التقييم ${st.rAvg} من 5"><span class="lstars" style="--p:${Math.max(0, Math.min(100, st.rAvg / 5 * 100))}%">★★★★★</span><b class="num">${(+st.rAvg).toFixed(1)}</b><span class="num">(${st.rN} <span>تقييم</span>)</span></div>` : ''}
+   ${hoursHTML(st)}
   </header>
   <main class="lbody">
    ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
@@ -693,7 +716,7 @@ async function rateSend(id) {
   const c = ($('#rateC')?.value || '').trim().slice(0, 300);
   try { await F.setDoc(F.doc(db, 'ratings', id), {stars: n, comment: c, at: Date.now(), no: o.no, phone: o.phone || ''}); } catch (e) { if (e.code !== 'permission-denied') return fail(e); }
   const r = rated(); r[id] = n; try { localStorage.setItem('lc.rated', JSON.stringify(r)); } catch (e) {}
-  toast('شكراً على تقييمك 🌟'); renderTrack(id);
+  toast('شكراً على تقييمك 🌟'); renderTrack(id); fetch(PUSH_FN + '/rated', {method: 'POST'}).catch(() => {});
 }
 function cancelMine(id) {
   const o = S.track[id] || S.orders.find(x => x.id === id);
@@ -1706,6 +1729,7 @@ function loadAudit(force) {
 }
 function vRatings() {
   const rs = S.ratings; const avg = rs.length ? rs.reduce((a, r) => a + r.stars, 0) / rs.length : 0;
+  if (rs.length && rs.length < 300) { const v = {rN: rs.length, rAvg: Math.round(avg * 10) / 10}; if (S.settings.rN !== v.rN || S.settings.rAvg !== v.rAvg) put('settings', 'main', v, false); } /* keeps the welcome-page average up to date */
   const cnt = k => rs.filter(r => r.stars === k).length; const st = n => '★'.repeat(n) + '☆'.repeat(5 - n);
   return PH('التقييمات', 'تقييمات الزبائن بعد استلام الطلب، تظهر لك بس') +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="smile"></i> متوسط التقييم</span><span class="v">${rs.length ? avg.toFixed(1) : '—'}<small>/ 5</small></span><span class="small" style="color:#dbeaf6">${rs.length} تقييم</span></div>
@@ -1782,6 +1806,11 @@ function vSettings() {
   ${isOwner() ? `<form id="otf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="list-checks"></i> أنواع الطلب للزبائن</h3><p class="mute small" style="margin:0">الزبون يختار منها أول ما يفتح المنيو</p>
   <label class="chk"><input type="checkbox" name="oCar" ${st.oCar !== false ? 'checked' : ''}> طلب من السيارة</label><label class="chk"><input type="checkbox" name="oTable" ${st.oTable !== false ? 'checked' : ''}> طلب من الطاولة</label><label class="chk"><input type="checkbox" name="oDelivery" ${st.oDelivery ? 'checked' : ''}> توصيل خارجي</label>
   <button class="btn pri">حفظ أنواع الطلب</button></form>` : ''}
+  ${isOwner() ? `<form id="hrf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="clock"></i> أوقات العمل</h3><p class="mute small" style="margin:0">تظهر للزبون في صفحة الترحيب. لكل يوم فترتين (الثانية اختيارية). لو الإغلاق بعد نص الليل، اكتب وقته عادي (مثلاً 1:00 ص).</p>
+  <div class="hrs">${DAYS.map((n, d) => { const x = (st.hours || {})['d' + d] || {}; return `<div class="hrow" data-d="${d}"><b>${n}</b><label class="chk"><input type="checkbox" name="off${d}" ${x.off ? 'checked' : ''}> مغلق</label><div class="hp"><input class="in" type="time" name="a1_${d}" value="${esc(x.a1 || '')}" aria-label="من"><span>إلى</span><input class="in" type="time" name="b1_${d}" value="${esc(x.b1 || '')}" aria-label="إلى"></div><div class="hp"><input class="in" type="time" name="a2_${d}" value="${esc(x.a2 || '')}" aria-label="من"><span>إلى</span><input class="in" type="time" name="b2_${d}" value="${esc(x.b2 || '')}" aria-label="إلى"></div></div>`; }).join('')}</div>
+  <button type="button" class="btn sm" data-act="hrs-copy"><i data-lucide="copy"></i> انسخ أوقات الأحد لكل الأيام</button>
+  <label class="chk"><input type="checkbox" name="showRate" ${st.showRate !== false ? 'checked' : ''}> أظهر متوسط تقييم الزبائن في صفحة الترحيب</label>
+  <button class="btn pri">حفظ أوقات العمل</button></form>` : ''}
   ${isOwner() ? `<form id="payf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="wallet"></i> طرق الدفع للزبائن</h3><p class="mute small" style="margin:0">اختر الطرق اللي تظهر للزبون في السلة</p>
   <label class="chk"><input type="checkbox" name="payCash" ${st.payCash !== false ? 'checked' : ''}> نقدي عند الاستلام</label><label class="chk"><input type="checkbox" name="payCard" ${st.payCard !== false ? 'checked' : ''}> شبكة عند الاستلام</label><label class="chk"><input type="checkbox" name="payBank" ${st.payBank ? 'checked' : ''}> تحويل بنكي (الزبون يرفق الإيصال)</label>
   <div class="grid2"><label class="f">اسم صاحب الحساب<input class="in" name="bankHolder" value="${esc(st.bankHolder || '')}"></label><label class="f">البنك<input class="in" name="bankName" value="${esc(st.bankName || '')}" placeholder="بنك مسقط"></label></div>
@@ -1825,6 +1854,10 @@ function afterStaff(r) {
     try { if (d.key.trim()) await F.setDoc(F.doc(db, 'paykeys', 'amwal'), {key: d.key.trim()}); await F.setDoc(F.doc(db, 'pay', 'amwal'), v); await put('settings', 'main', {payOnline: !!d.payOnline}, false); audit('تعديل', 'إعدادات الدفع أونلاين (أموال باي)', v.live ? 'حقيقي' : 'تجريبي'); toast('تم الحفظ'); } catch (er) { fail(er); } };
   if (r === 'settings' && $('#payf')) $('#payf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {payCash: !!d.payCash, payCard: !!d.payCard, payBank: !!d.payBank, bankHolder: d.bankHolder.trim(), bankName: d.bankName.trim(), bankPhone: d.bankPhone.trim(), bankAcct: d.bankAcct.trim()};
     if (!v.payCash && !v.payCard && !v.payBank && !S.settings.payOnline) return toast('فعّل طريقة دفع وحدة على الأقل'); if (v.payBank && !v.bankHolder && !v.bankPhone && !v.bankAcct) return toast('اكتب بيانات الحساب البنكي'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
+  if (r === 'settings' && $('#hrf')) $('#hrf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const hours = {};
+    for (let i = 0; i < 7; i++) { const x = {off: !!d['off' + i], a1: d['a1_' + i] || '', b1: d['b1_' + i] || '', a2: d['a2_' + i] || '', b2: d['b2_' + i] || ''};
+      if ((x.a1 && !x.b1) || (!x.a1 && x.b1) || (x.a2 && !x.b2) || (!x.a2 && x.b2)) return toast(`أكمل وقت البداية والنهاية ليوم ${DAYS[i]}`); hours['d' + i] = x; }
+    put('settings', 'main', {hours, showRate: !!d.showRate}).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#brf')) {
     const pick = (id, k, max, type, q) => { const i = $(id); if (i) i.onchange = () => { const f = i.files[0]; if (f) readImg(f, max, type, q, u => { brEdit[k] = u; render(); toast('اضغط حفظ صفحة الترحيب'); }); }; };
     pick('#brLogo', 'logo', 360, 'image/png', 1); pick('#brBg', 'bg', 1200, 'image/jpeg', .72);
@@ -1894,7 +1927,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });

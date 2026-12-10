@@ -312,6 +312,7 @@ exports.push = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutSe
     const p = req.path.replace(/\/+$/, '');
     if (p.endsWith('/key')) return res.json({key: (await vapid()).pub});
     if (req.method !== 'POST') return res.status(405).json({error: 'POST'});
+    if (p.endsWith('/rated')) return res.json(await rateSummary());
     const b = req.body || {}; const id = String(b.id || '');
     if (!/^[A-Za-z0-9_-]{5,40}$/.test(id)) return res.status(400).json({error: 'bad id'});
     if (p.endsWith('/sub')) {
@@ -335,3 +336,13 @@ exports.push = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutSe
   } catch (e) { console.error(e); res.status(500).json({error: 'failed'}); }
 });
 exports._test.pushText = pushText;
+
+/* Average rating for the welcome page: worked out here from every rating (customers can't read ratings),
+   saved as settings/main {rAvg, rN}, which anyone can read. Called after a customer rates. */
+async function rateSummary() {
+  const {AggregateField} = require('firebase-admin/firestore');
+  const a = (await db.collection('ratings').aggregate({n: AggregateField.count(), avg: AggregateField.average('stars')}).get()).data();
+  const v = {rN: a.n || 0, rAvg: a.n ? Math.round(a.avg * 10) / 10 : 0};
+  await db.doc('settings/main').set(v, {merge: true});
+  return v;
+}
