@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796933546';
+import {DICT} from './i18n-dict.js?v=1796934583';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -514,6 +514,24 @@ function hoursHTML(st) {
   <ul>${order.map(d => { const ps = dayPeriods(H, d); return `<li class="${d === today ? 'today' : ''}"><span>${DAYS[d]}</span><span class="num">${ps.length ? ps.map(([a, b]) => `${t12(a)} – ${t12(b)}`).join('<br>') : 'مغلق'}</span></li>`; }).join('')}</ul></details>`;
 }
 
+/* ---------- «طلباتي»: the customer's orders, remembered on this phone only (no lookup by phone number) ---------- */
+const myList = () => { try { return JSON.parse(localStorage.getItem('lc.mine') || '[]'); } catch (e) { return []; } };
+function myAdd(id, no) { const l = myList(); if (l.some(x => x.id === id)) return; l.unshift({id, no, at: Date.now()}); try { localStorage.setItem('lc.mine', JSON.stringify(l.slice(0, 15))); } catch (e) {} }
+const myCache = {}; let myLoaded = false;
+const myActive = () => myList().filter(x => { const o = S.track[x.id] || myCache[x.id]; return o && ['new', 'preparing', 'ready'].includes(o.status); }).length;
+async function myLoad() {
+  if (myLoaded) return; myLoaded = true;
+  await Promise.all(myList().map(x => F.getDoc(F.doc(db, 'orders', x.id)).then(d => { myCache[x.id] = d.exists() ? d.data() : null; }).catch(() => {})));
+  if (route() === 'menu') render(); if ($('#mylist')) myOrders(false);
+}
+function myOrders(fresh = true) {
+  if (fresh) { myLoaded = false; myLoad(); }
+  const l = myList().filter(x => myCache[x.id] !== null);
+  const st = o => !o ? ['…', 'g'] : waitPay(o) && o.status !== 'cancelled' ? ['بانتظار الدفع', 'w'] : o.status === 'ready' ? [{table: 'في الطريق لطاولتك', delivery: 'في الطريق لعنوانك'}[otypeOf(o)] || 'في الطريق لسيارتك', 'ok'] : STATUS[o.status] || ['', 'g'];
+  sheet(`${sh('طلباتي')}<div class="sec" id="mylist">${l.length ? l.map(x => { const o = S.track[x.id] || myCache[x.id]; const [t, c] = st(o); return `<a class="myrow" href="#track-${esc(x.id)}"><span class="no num">#${esc(x.no)}</span><span class="sp"><b>${o ? o.items.map(i => i.qty + '× ' + esc(i.name)).join('، ') : ''}</b><span class="mute small">${fmtDT(o?.at || x.at)}</span></span><span class="pill ${c}">${esc(t)}</span><i data-lucide="chevron-left"></i></a>`; }).join('') : '<div class="empty">ما عندك طلبات على هذا الجوال</div>'}
+  <p class="mute small" style="margin:4px 0 0;text-align:center">الطلبات محفوظة على هذا الجوال فقط</p></div>`);
+}
+
 /* Outside opening hours, customers can browse the menu but can't send a new order. */
 function closedMsg() { const H = S.settings.hours; if (posMode || editing || !hoursSet(H)) return ''; const s = openState(H); if (s.open) return ''; return s.at !== undefined ? `مغلقين الحين، نفتح ${s.day ? s.day + ' ' : ''}الساعة ${t12(s.at)}` : 'مغلقين الحين'; }
 
@@ -522,6 +540,7 @@ function renderLanding() {
   document.title = st.name || 'Local Cafe';
   const types = ['table', 'car', 'delivery'].filter(k => oTypes().includes(k));
   const soc = SOC.filter(x => String(st[x[0]] || '').trim());
+  if (myList().length) myLoad();
   APP.html = `<div class="land">
   <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
    ${me ? '<button type="button" class="btn sm lback" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}
@@ -532,6 +551,7 @@ function renderLanding() {
    ${hoursHTML(st)}
   </header>
   <main class="lbody">
+   ${myList().length ? `<button type="button" class="lbtn mine" data-act="my-orders"><span class="lic" aria-hidden="true">🧾</span><b>طلباتي</b>${myActive() ? `<span class="mybadge num">${myActive()}</span>` : ''}<i data-lucide="chevron-left"></i></button>` : ''}
    ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
@@ -692,7 +712,7 @@ async function placeOrder() {
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; receipt = ''; closeSheet();
     try { const mine = JSON.parse(localStorage.getItem('lc.mine') || '[]'); mine.push(ref.id); localStorage.setItem('lc.mine', JSON.stringify(mine.slice(-10))); } catch (e) {}
-    if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
+    if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { myAdd(ref.id, o.no); go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
   } catch (e) { fail(e); } finally { placing = false; }
 }
 /* Take the gift amount off the card. Returns false (and changes nothing) when the card no longer has enough,
@@ -756,6 +776,7 @@ async function payOnline(id) {
 
 let trackUnsub = null, trackId = '';
 function renderTrack(id) {
+  if (!me && S.track[id]?.no) myAdd(id, S.track[id].no);
   if (trackId !== id) { trackUnsub && trackUnsub(); trackId = id; S.track[id] = undefined; trackUnsub = F.onSnapshot(F.doc(db, 'orders', id), d => { S.track[id] = d.exists() ? {...d.data(), id} : null; if (route() === 'track-' + id) renderTrack(id); }, () => { S.track[id] = null; if (route() === 'track-' + id) renderTrack(id); }); }
   const o = S.track[id];
   if (o === undefined) return renderSplash();
@@ -1935,7 +1956,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'my-orders': () => myOrders(), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });

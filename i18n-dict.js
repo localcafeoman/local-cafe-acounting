@@ -1,5 +1,9 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "الطلبات محفوظة على هذا الجوال فقط": "Orders are saved on this phone only",
+  "طلباتي": "My orders",
+  "ما عندك طلبات على هذا الجوال": "No orders on this phone",
+  "بانتظار الدفع": "Awaiting payment",
   "اضغطه إذا طلبت وأنت في الطريق ووصلت الحين": "Tap it if you ordered on the way and have just arrived",
   "بلّغنا الموظفين إنك وصلت، جايينك": "We told the staff you are here, coming to you",
   "تعذّر الإرسال، جرّب مرة ثانية": "Could not send, try again",
