@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796932149';
+import {DICT} from './i18n-dict.js?v=1796932924';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -508,7 +508,7 @@ function hoursHTML(st) {
   const H = st.hours; if (!hoursSet(H)) return '';
   const s = openState(H); const today = new Date(Date.now() + 4 * 3600e3).getUTCDay();
   const order = [...Array(7)].map((_, k) => (today + k) % 7);
-  return `<details class="lhours"><summary><span class="hdot ${s.open ? 'on' : ''}"></span><b>${s.open ? 'مفتوح الآن' : 'مغلق الآن'}</b>${s.open ? `<span>· يسكّر ${t12(s.until)}</span>` : s.at !== undefined ? `<span>· يفتح ${s.day ? s.day + ' ' : ''}${t12(s.at)}</span>` : ''}<i data-lucide="chevron-down"></i></summary>
+  return `<details class="lhours"><summary><span class="hdot ${s.open ? 'on' : ''}"></span><b>${s.open ? 'مفتوح الآن' : 'مغلق الآن'}</b>${s.open ? `<span>· يغلق ${t12(s.until)}</span>` : s.at !== undefined ? `<span>· يفتح ${s.day ? s.day + ' ' : ''}${t12(s.at)}</span>` : ''}<i data-lucide="chevron-down"></i></summary>
   <ul>${order.map(d => { const ps = dayPeriods(H, d); return `<li class="${d === today ? 'today' : ''}"><span>${DAYS[d]}</span><span class="num">${ps.length ? ps.map(([a, b]) => `${t12(a)} – ${t12(b)}`).join('<br>') : 'مغلق'}</span></li>`; }).join('')}</ul></details>`;
 }
 
