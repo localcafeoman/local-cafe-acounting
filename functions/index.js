@@ -119,7 +119,7 @@ async function confirm(id, data) {
   if (!txn) return {ok: false, why: 'not paid', o};
   const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || '')};
   const b = db.batch();
-  if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
+  if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, amount: want, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
   b.update(ref, upd); await b.commit();
   return {ok: true, o: {...o, ...upd}};
 }

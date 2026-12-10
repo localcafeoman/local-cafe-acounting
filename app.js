@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796868781';
+import {DICT} from './i18n-dict.js?v=1796870425';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -267,13 +267,14 @@ function seedMenu() {
 
 function mkOrder({items, cust, car, pay, source, at = Date.now(), no, coupon = null, gift = null, name, phone, note = ''}) {
   const vatRate = (S?.settings?.vat ?? 5) / 100;
-  const sub = items.reduce((a, i) => a + i.price * i.qty, 0);
+  const m3 = n => Math.round(n * 1000) / 1000; /* money in baisa: 3 decimals, no floating leftovers */
+  const sub = m3(items.reduce((a, i) => a + i.price * i.qty, 0));
   let disc = 0;
-  if (coupon) disc = coupon.type === 'percent' ? sub * coupon.value / 100 : Math.min(sub, coupon.value);
-  const afterDisc = sub - disc;
-  let giftUse = gift ? Math.min(gift.balance, afterDisc) : 0;
-  const total = afterDisc - giftUse;
-  const vat = afterDisc - afterDisc / (1 + vatRate); /* prices include VAT */
+  if (coupon) disc = m3(coupon.type === 'percent' ? sub * coupon.value / 100 : Math.min(sub, coupon.value));
+  const afterDisc = m3(sub - disc);
+  let giftUse = gift ? m3(Math.min(gift.balance, afterDisc)) : 0;
+  const total = m3(afterDisc - giftUse);
+  const vat = m3(afterDisc - afterDisc / (1 + vatRate)); /* prices include VAT */
   return {no, at, items, sub, disc, coupon: coupon?.code || '', gift: gift?.code || '', giftUse, total, vat, pay, source, status: 'new', paid: true,
     name: name ?? cust?.name ?? '', phone: phone ?? cust?.phone ?? '', car: car || {}, note};
 }
@@ -650,9 +651,14 @@ async function placeOrder() {
     if (posMode) { toast(`تم تسجيل الطلب رقم ${o.no}`); go('orders'); } else { go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
   } catch (e) { fail(e); } finally { placing = false; }
 }
+/* Take the gift amount off the card. Returns false (and changes nothing) when the card no longer has enough,
+   e.g. the same code was used on two orders at once. */
 async function useGift(o) {
-  if (!o.gift || !o.giftUse || o.giftDone) return;
-  try { await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); const bal = Math.max(0, (g.data()?.balance || 0) - o.giftUse); tx.update(gRef, {balance: +bal.toFixed(3)}); tx.update(F.doc(db, 'orders', o.id), {giftDone: true}); }); } catch (e) { fail(e); }
+  if (!o.gift || !o.giftUse || o.giftDone) return true;
+  let short = -1;
+  try { await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); const have = +(g.data()?.balance || 0); if (have + 0.0005 < o.giftUse) { short = have; return; } const bal = Math.max(0, have - o.giftUse); tx.update(gRef, {balance: +bal.toFixed(3)}); tx.update(F.doc(db, 'orders', o.id), {giftDone: true}); }); } catch (e) { fail(e); return false; }
+  if (short >= 0) { sheet(`${sh('رصيد الهدية ما يكفي')}<div class="sec"><p style="margin:0">طلب #${o.no} يحتاج <b>${omr(o.giftUse)} ر.ع</b> من بطاقة الهدية ${esc(o.gift)}، والمتبقي فيها <b>${omr(short)} ر.ع</b> بس (غالباً انستخدمت في طلب ثاني). عدّل الطلب أو اطلب الفرق من الزبون قبل التحضير.</p><button class="btn pri block" data-close>تمام</button></div>`); return false; }
+  return true;
 }
 
 /* Online payment (Amwal Pay). The café's secure key lives only on the server (Cloud Function):
@@ -978,7 +984,7 @@ function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (days - 1)); return t >= s.getTime(); };
-const valid = o => o.status !== 'cancelled' && !o.giftFor; /* gift card purchases sit in Gifts; the sale is counted when the gift is redeemed */
+const valid = o => o.status !== 'cancelled' && !o.giftFor && !waitPay(o); /* an online order that was never paid is not a sale */ /* gift card purchases sit in Gifts; the sale is counted when the gift is redeemed */
 const amt = o => o.total + (o.giftUse || 0);
 function stats(days) {
   const os = S.orders.filter(o => valid(o) && inRange(o.at, days));
@@ -1085,7 +1091,7 @@ function printInv(id) {
 function invDel(id) {
   const o = findOrder(id); if (!o) return;
   sheet(`${sh('حذف فاتورة ' + o.no)}<div class="sec"><p style="margin:0">متأكد تبي تحذف الفاتورة رقم <b>${o.no}</b> بمبلغ <b>${omr(o.total)} ر.ع</b>؟ الحذف نهائي وما يمكن التراجع عنه.</p><div class="row"><button class="btn sp" data-close>إلغاء</button><button class="btn acc sp" id="invDelOk"><i data-lucide="trash-2"></i> نعم، احذف</button></div></div>`, el => {
-    $('#invDelOk', el).onclick = async () => { try { await F.deleteDoc(F.doc(db, 'orders', id)); audit('حذف', 'فاتورة #' + o.no, omr(o.total)); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
+    $('#invDelOk', el).onclick = async () => { try { if (o.gift && o.giftUse && o.giftDone) await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); if (g.exists()) tx.update(gRef, {balance: +((+g.data().balance || 0) + o.giftUse).toFixed(3)}); tx.delete(F.doc(db, 'orders', id)); }); else await F.deleteDoc(F.doc(db, 'orders', id)); audit('حذف', 'فاتورة #' + o.no, omr(o.total) + (o.giftDone ? ' · رجع ' + omr(o.giftUse) + ' لبطاقة الهدية ' + o.gift : '')); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
   });
 }
 
@@ -1148,7 +1154,7 @@ function dayOrders(day) {
 }
 function vSales() {
   const got = rangeOrders(inv.from, inv.to); if (got === null) return PH('فواتير المبيعات') + rangeBar(inv, 'invR') + '<div class="card empty">جاري تحميل الفواتير…</div>';
-  const qq = inv.q.trim(); const os = got.filter(o => !qq || String(o.no) === qq.replace('#', '') || (o.phone || '').includes(qq) || (o.name || '').includes(qq)).sort((a, b) => b.at - a.at);
+  const qq = inv.q.trim(); const os = got.filter(o => !waitPay(o)).filter(o => !qq || String(o.no) === qq.replace('#', '') || (o.phone || '').includes(qq) || (o.name || '').includes(qq)).sort((a, b) => b.at - a.at);
   const shown = os.slice(0, inv.page * 100);
   const v = os.filter(valid); const by = k => v.filter(o => o.pay === k).reduce((a, o) => a + o.total, 0);
   const total = v.reduce((a, o) => a + amt(o), 0), vat = v.reduce((a, o) => a + o.vat, 0), disc = v.reduce((a, o) => a + o.disc, 0);
@@ -1730,7 +1736,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'preparing') useGift(o); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);

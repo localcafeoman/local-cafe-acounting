@@ -134,7 +134,7 @@ service cloud.firestore {
         && request.resource.data.toPhone is string && request.resource.data.toPhone.size() <= 20
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 200
         && code.size() >= 8);
-      allow update: if can('gifts') || can('orders') || can('pos');
+      allow update: if can('gifts') || can('orders') || can('pos') || can('invedit');
     }
 
     // Back office.
