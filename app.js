@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796945028';
+import {DICT} from './i18n-dict.js?v=1796945350';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1846,10 +1846,11 @@ function empForm(id) {
 /* ---------- settings ---------- */
 let brEdit = {}; /* logo/background picked but not saved yet */
 const brandV = k => k in brEdit ? brEdit[k] : (S.brand || {})[k] || '';
+const setOpen = new Set(); /* which Settings section is open (one at a time) */
 function vSettings() {
   const st = S.settings;
   return PH('الإعدادات', 'بيانات الكافيه، رسائل الواتساب، ورمز QR للمنيو') +
-  `<div class="dgrid"><form id="sf" class="card pad sec" novalidate style="margin:0;align-content:start">
+  `<div class="dgrid setlist"><form id="sf" class="card pad sec" novalidate style="margin:0;align-content:start"><h3><i data-lucide="store"></i> بيانات الكافيه ورسائل الواتساب</h3>
   <div class="grid2"><label class="f">اسم الكافيه<input class="in" name="name" value="${esc(st.name)}"></label><label class="f">نسبة الضريبة %<input class="in" name="vat" inputmode="decimal" dir="ltr" value="${esc(st.vat)}"></label></div>
   <div class="grid2"><label class="f">العبارة تحت الشعار<input class="in" name="tagline" value="${esc(st.tagline)}"></label><label class="f">الرقم الضريبي (يظهر في الفاتورة)<input class="in" name="vatNo" dir="ltr" value="${esc(st.vatNo || '')}"></label></div>
   <label class="f">رسالة استلام الطلب (واتساب)<textarea class="in" name="msgNew">${esc(st.msgNew)}</textarea></label>
@@ -1857,8 +1858,8 @@ function vSettings() {
   <p class="mute small" style="margin:0">المتغيرات: {name} اسم الزبون · {no} رقم الطلب · {car} السيارة</p>
   
   <button class="btn pri">حفظ الإعدادات</button></form>
-  <div style="display:grid;gap:14px;align-content:start"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>
-  <form id="brf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="image"></i> صفحة الترحيب</h3><p class="mute small" style="margin:0">أول صفحة يشوفها الزبون بعد ما يمسح الباركود</p>
+  <div class="setsub"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>
+  <form id="brf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="image"></i> صفحة الترحيب وحسابات التواصل</h3><p class="mute small" style="margin:0">أول صفحة يشوفها الزبون بعد ما يمسح الباركود</p>
   <div class="brand-prev"><span class="ph round">${brandV('logo') ? `<img src="${brandV('logo')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>الشعار</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('logo') ? 'تغيير' : 'رفع الشعار'}<input type="file" accept="image/*" id="brLogo" hidden></label>${brandV('logo') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="logo">حذف</button>' : ''}</span></div>
   <div class="brand-prev"><span class="ph">${brandV('bg') ? `<img src="${brandV('bg')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>صورة الخلفية</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('bg') ? 'تغيير' : 'رفع الخلفية'}<input type="file" accept="image/*" id="brBg" hidden></label>${brandV('bg') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="bg">حذف</button>' : ''}</span></div>
   <label class="f">سطر تحت الاسم (اختياري)<input class="in" name="name2" value="${esc(st.name2 || '')}" placeholder="LOCAL CAFE"></label>
@@ -1930,6 +1931,8 @@ function afterStaff(r) {
       } catch (er) { fail(er); }
     };
   }
+  if (r === 'settings') document.querySelectorAll('.setlist .card.sec').forEach(c => { const h = c.querySelector(':scope>h3'); if (!h) return; const k = c.id || h.textContent.trim(); c.classList.add('fold'); c.classList.toggle('open', setOpen.has(k));
+    h.onclick = () => { const on = !c.classList.contains('open'); document.querySelectorAll('.setlist .card.sec.open').forEach(x => x !== c && x.classList.remove('open')); setOpen.clear(); if (on) setOpen.add(k); c.classList.toggle('open', on); if (on) setTimeout(() => c.scrollIntoView({block: 'start', behavior: 'smooth'}), 30); }; });
   if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'audit') { bindRange('auR', au); const i = $('#auQ'); if (i) i.oninput = () => { au.q = i.value; const pos = i.selectionStart; render(); const j = $('#auQ'); j.focus(); j.setSelectionRange(pos, pos); }; const w = $('#auW'); if (w) w.onchange = () => { au.who = w.value; render(); }; }

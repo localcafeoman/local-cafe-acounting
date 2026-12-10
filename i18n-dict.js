@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "بيانات الكافيه ورسائل الواتساب": "Café details and WhatsApp messages",
+  "صفحة الترحيب وحسابات التواصل": "Welcome page and social accounts",
   "الطلبات محفوظة على هذا الجوال فقط": "Orders are saved on this phone only",
   "طلباتي": "My orders",
   "ما عندك طلبات على هذا الجوال": "No orders on this phone",
