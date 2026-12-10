@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796866081';
+import {DICT} from './i18n-dict.js?v=1796868151';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -592,7 +592,7 @@ function checkout() {
    ${!posMode && LP.on && t.total > 0 && Math.floor(t.total * LP.rate) > 0 ? `<div class="pill ok" style="white-space:normal"><i data-lucide="star"></i> بهذا الطلب تجمع ${Math.floor(t.total * LP.rate)} نقطة ولاء على رقمك</div>` : ''}
    <div class="tot"><div><span>المجموع</span>${money(t.sub)}</div>${t.disc ? `<div class="pill m" style="display:flex"><span>خصم ${esc(cartMeta.coupon.code)}</span><span>-${omr(t.disc)}</span></div>` : ''}${t.gu ? `<div style="color:var(--green-t)"><span>رصيد هدية ${esc(cartMeta.gift.code)}</span><span class="money">-${omr(t.gu)}</span></div>` : ''}
    <div class="g"><span>الإجمالي</span>${money(t.total)}</div><div class="mute small"><span>شامل ضريبة ${esc(S.settings.vat)}%</span></div></div>
-   <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع عبر أموال باي' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
+   <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع الآن' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
   </form>`, el => {
     const f = $('#ckf', el);
     f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
