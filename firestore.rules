@@ -112,6 +112,11 @@ service cloud.firestore {
           (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift', 'online'] && request.resource.data.paid == false && request.resource.data.staffId == '')
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
       allow update: if can('orders') || can('pos') || (
+          // «وصلت»: the customer of a car order tells staff they have arrived (only this field).
+          resource.data.source == 'qr' && resource.data.status in ['new', 'preparing', 'ready']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['arrived'])
+          && request.resource.data.arrived is int && request.resource.data.arrived <= request.time.toMillis() + 60000
+        ) || (
           // The customer may change their own QR order until preparing starts.
           resource.data.status == 'new' && resource.data.source == 'qr' && resource.data.paid == false
           && !('giftFor' in resource.data) && resource.data.gift == ''

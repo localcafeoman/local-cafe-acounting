@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796932924';
+import {DICT} from './i18n-dict.js?v=1796933546';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -186,7 +186,9 @@ function startStaff() {
     S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at);
     if (!firstOrders) { const fresh = snap.docChanges().filter(c => !c.doc.metadata.hasPendingWrites && c.doc.data().status === 'new' && ((c.type === 'added' && !waitPay(c.doc.data())) || (c.type === 'modified' && c.doc.data().paidAt > Date.now() - 60000 && c.doc.data().pay === 'online'))); const cx = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().status === 'cancelled' && c.doc.data().cancelBy === 'customer' && c.doc.data().t_cancelled > Date.now() - 60000 && !c.doc.data().refundedAt && !c.doc.data().refundPending); if (cx.length) { staffPing(`الزبون لغى الطلب #${cx[cx.length - 1].doc.data().no}`); }
     if (fresh.length) { const last = fresh[fresh.length - 1].doc.data(); staffPing(last.giftFor ? 'طلب هدية جديد، فعّله من قسم الهدايا' : `طلب جديد #${last.no}`); }
-      const ed = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().edited > Date.now() - 60000 && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (ed.length) { staffPing(`العميل عدّل الطلب #${ed[ed.length - 1].doc.data().no}`); } }
+      const ed = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().edited > Date.now() - 60000 && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (ed.length) { staffPing(`العميل عدّل الطلب #${ed[ed.length - 1].doc.data().no}`); }
+      const arr = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().arrived > Date.now() - 120000 && ['new', 'preparing', 'ready'].includes(c.doc.data().status) && !c.doc.metadata.hasPendingWrites && !arrivedSeen[c.doc.id]);
+      arr.forEach(c => { arrivedSeen[c.doc.id] = 1; const o = c.doc.data(); staffPing(`🚗 الزبون وصل: طلب #${o.no}${o.car?.plate ? ' · لوحة ' + o.car.plate : ''}${o.car?.color || o.car?.type ? ' · ' + [o.car.color, o.car.type].filter(Boolean).join(' ') : ''}`); }); }
     firstOrders = false; soon(); }, e => { console.warn('orders', e.code); if (e.code !== 'permission-denied') retry(); }));
   if (can('purchases') || can('dashboard') || can('reports')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers') || can('reports')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
@@ -512,6 +514,9 @@ function hoursHTML(st) {
   <ul>${order.map(d => { const ps = dayPeriods(H, d); return `<li class="${d === today ? 'today' : ''}"><span>${DAYS[d]}</span><span class="num">${ps.length ? ps.map(([a, b]) => `${t12(a)} – ${t12(b)}`).join('<br>') : 'مغلق'}</span></li>`; }).join('')}</ul></details>`;
 }
 
+/* Outside opening hours, customers can browse the menu but can't send a new order. */
+function closedMsg() { const H = S.settings.hours; if (posMode || editing || !hoursSet(H)) return ''; const s = openState(H); if (s.open) return ''; return s.at !== undefined ? `مغلقين الحين، نفتح ${s.day ? s.day + ' ' : ''}الساعة ${t12(s.at)}` : 'مغلقين الحين'; }
+
 function renderLanding() {
   const st = S.settings; const b = S.brand || {};
   document.title = st.name || 'Local Cafe';
@@ -561,7 +566,7 @@ function renderMenu(bannerText) {
    <div class="rail" id="rail">${best.map((p, i) => `<article class="bcard ${isOut(p) ? 'item out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><span class="rank">${i + 1}</span><div class="bart">${artSVG(p, true)}</div><h3>${esc(p.name)}</h3><div class="row"><span class="price">${isOut(p) ? '<span class="pill m">نفد اليوم</span>' : money(p.price)}</span><span class="sp"></span>${isOut(p) ? '' : plusBtn(p)}</div></article>`).join('')}</div></section>` : ''}
    ${cats.map(c => { const ps = S.products.filter(p => p.cat === c.id && p.active); return `<section class="msec" id="sec-${esc(c.id)}" data-sec="${esc(c.id)}"><div class="sec-h"><span class="sec-ic"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i></span><h2>${esc(c.name)}</h2><span class="mute small">${ps.length} أصناف</span></div><div class="items">${ps.map(itemCard).join('')}</div></section>`; }).join('') || '<div class="empty">المنيو فارغ حالياً</div>'}
    <p class="mute small" style="text-align:center;margin:30px 0 0">الأسعار شاملة ضريبة القيمة المضافة ${esc(S.settings.vat)}%</p></main>
-  ${n ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">${editing && !posMode ? 'احفظ التعديل' : 'اطلب'} <i data-lucide="arrow-left"></i></b></button></div>` : ''}
+  ${closedMsg() ? `<div class="cartbar"><div class="closedbar"><i data-lucide="clock"></i><span>${esc(closedMsg())}</span></div></div>` : ''}${n && !closedMsg() ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">${editing && !posMode ? 'احفظ التعديل' : 'اطلب'} <i data-lucide="arrow-left"></i></b></button></div>` : ''}
   </div>`;
   bump = false; icons(); syncCats();
 }
@@ -605,6 +610,7 @@ function totals() {
 }
 function checkout() {
   if (!cartCount()) return closeSheet();
+  if (closedMsg()) { closeSheet(); return toast(closedMsg()); }
   const open = $('#layer #ckf') ? [$('#layer .sheet').scrollTop, $('#layer .scrim').scrollTop] : null;
   if (open) setTimeout(() => { const sh = $('#layer .sheet'), sc = $('#layer .scrim'); if (sh) { sh.scrollTop = open[0]; sc.scrollTop = open[1]; } });
   const t = totals();
@@ -650,6 +656,7 @@ async function placeOrder() {
   if (placing) return;
   const bad = (n, m) => { const i = $(`#ckf [name=${n}]`); if (i) { i.classList.add('bad'); i.focus(); i.addEventListener('input', () => i.classList.remove('bad'), {once: true}); } toast(m); };
   if (posMode && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
+  if (closedMsg()) { closeSheet(); return toast(closedMsg()); }
   if (!posMode) {
     if (phoneIntl(ck.phone).length < 11) return bad('phone', ck.phone.trim() ? 'الرجاء إدخال رقم واتساب صحيح' : 'الرجاء إدخال رقم الواتساب');
     if (!curType()) { toast('الرجاء اختيار نوع الطلب'); $('#otSeg')?.scrollIntoView({block: 'center'}); return; }
@@ -766,6 +773,7 @@ function renderTrack(id) {
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
   ${o.status === 'delivered' && !o.giftFor ? rateBox(o) : ''}
   ${o.status === 'new' && o.source === 'qr' && !o.giftFor ? `<button class="btn block" data-act="cancel-mine" data-id="${o.id}" style="color:#b3121f"><i data-lucide="x"></i> إلغاء الطلب</button>` : ''}
+  ${trackLive(o) && otypeOf(o) === 'car' ? (o.arrived ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="car"></i> بلّغنا الموظفين إنك وصلت، جايينك</div>` : `<button class="btn acc block" style="min-height:56px;font-size:17px" data-act="arrived" data-id="${o.id}"><i data-lucide="map-pin"></i> وصلت</button><p class="mute small" style="text-align:center;margin:-4px 0 0">اضغطه إذا طلبت وأنت في الطريق ووصلت الحين</p>`) : ''}
   ${trackLive(o) ? pushBox(o) : ''}
   <a class="btn block" href="#menu"><i data-lucide="coffee"></i> طلب جديد</a></div></div>`;
   icons();
@@ -781,7 +789,7 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platfor
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const pushOn = id => { try { return localStorage.getItem('lc.push.' + id) === '1'; } catch (e) { return false; } };
-const pushTried = {};
+const pushTried = {}; const arrivedSeen = {};
 const b64u = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
 async function pushSub(id, quiet) {
   try {
@@ -1243,7 +1251,7 @@ function orderCard(o) {
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
   const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : o.pay === 'bank' ? 'تأكد من إيصال التحويل ثم فعّل الهدية. ما يحتاج تحضير' : o.pay === 'online' ? 'دفع أونلاين: تأكد من الدفع ثم فعّل الهدية' : 'استلم المبلغ وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
     : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية · مدفوع ✓</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ر.ع)` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ر.ع` : ' شي'}</small></span></div>` : '';
-  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}<span class="sp"></span><span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
+  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}${o.arrived && ['new', 'preparing', 'ready'].includes(o.status) ? `<span class="pill arrived"><i data-lucide="map-pin"></i> وصل ${fmtTime(o.arrived)}</span>` : ''}<span class="sp"></span><span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
   ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
@@ -1927,7 +1935,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });

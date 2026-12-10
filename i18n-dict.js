@@ -1,5 +1,12 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "اضغطه إذا طلبت وأنت في الطريق ووصلت الحين": "Tap it if you ordered on the way and have just arrived",
+  "بلّغنا الموظفين إنك وصلت، جايينك": "We told the staff you are here, coming to you",
+  "تعذّر الإرسال، جرّب مرة ثانية": "Could not send, try again",
+  "تمام! بلّغنا الموظفين إنك وصلت": "Done! We told the staff you are here",
+  "مغلقين الحين": "We are closed now",
+  "وصلت": "I’m here",
+  "وصل": "Arrived",
   "أظهر متوسط تقييم الزبائن في صفحة الترحيب": "Show the average customer rating on the welcome page",
   "أكمل وقت البداية والنهاية ليوم": "Fill in both start and end time for",
   "أوقات العمل": "Opening hours",
