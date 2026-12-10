@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796870425';
+import {DICT} from './i18n-dict.js?v=1796872183';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1097,7 +1097,7 @@ function invDel(id) {
 
 /* ---------- orders board ---------- */
 function vOrders() {
-  const act = S.orders.filter(o => !o.giftFor && !waitPay(o) && ['new', 'preparing', 'ready'].includes(o.status)).sort((a, b) => a.at - b.at);
+  const act = S.orders.filter(o => !o.giftFor && !waitPay(o) && ['new', 'preparing', 'ready'].includes(o.status)).sort((a, b) => (b.paidAt || b.at) - (a.paidAt || a.at)); /* newest first */
   const done = S.orders.filter(o => !o.giftFor && ['delivered', 'cancelled'].includes(o.status)).sort((a, b) => b.at - a.at).slice(0, 20); /* only the latest 20 here; all of them stay in فواتير المبيعات */
   const list = ordFilter === 'active' ? act : done;
   const pg = pendingGifts().length;
