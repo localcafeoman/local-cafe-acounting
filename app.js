@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796934583';
+import {DICT} from './i18n-dict.js?v=1796935291';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -544,6 +544,7 @@ function renderLanding() {
   APP.html = `<div class="land">
   <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
    ${me ? '<button type="button" class="btn sm lback" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}
+   ${!me && myList().length ? `<button type="button" class="lmine" data-act="my-orders" aria-label="طلباتي" title="طلباتي"><i data-lucide="clipboard-list"></i>${myActive() ? `<span class="mybadge num">${myActive()}</span>` : ''}</button>` : ''}
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
    <h1>${esc(st.name || 'Local Cafe')}</h1>${st.name2 ? `<div class="lname2" dir="auto">${esc(st.name2)}</div>` : ''}
    ${st.tagline ? `<p>${esc(st.tagline)}</p>` : ''}
@@ -551,7 +552,6 @@ function renderLanding() {
    ${hoursHTML(st)}
   </header>
   <main class="lbody">
-   ${myList().length ? `<button type="button" class="lbtn mine" data-act="my-orders"><span class="lic" aria-hidden="true">🧾</span><b>طلباتي</b>${myActive() ? `<span class="mybadge num">${myActive()}</span>` : ''}<i data-lucide="chevron-left"></i></button>` : ''}
    ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
