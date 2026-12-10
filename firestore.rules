@@ -23,6 +23,19 @@ service cloud.firestore {
     match /products/{id} {
       allow read: if true;
       allow write: if can('products');
+      // «نفد اليوم»: order staff may switch only the sold-out mark.
+      allow update: if can('orders') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['soldOut']) && request.resource.data.soldOut is string && request.resource.data.soldOut.size() <= 10;
+    }
+    // Ratings after pickup: anyone with the order link, once per delivered order; only the owner reads them.
+    match /ratings/{id} {
+      allow create: if exists(/databases/$(database)/documents/orders/$(id))
+        && get(/databases/$(database)/documents/orders/$(id)).data.status == 'delivered'
+        && request.resource.data.keys().hasOnly(['stars', 'comment', 'at', 'no', 'phone'])
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
+        && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.no == get(/databases/$(database)/documents/orders/$(id)).data.no;
+      allow read, delete: if isStaff() && staffDoc().role == 'owner';
     }
 
     // First owner account: allowed once, before setup exists.

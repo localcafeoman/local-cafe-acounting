@@ -55,6 +55,7 @@ async function amountOf(o) {
   for (const i of items) {
     const p = (await db.doc('products/' + i.pid).get()).data();
     if (!p || +i.price + 0.0005 < (+p.price || 0) || !(+i.qty > 0)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
+    if (p.soldOut && p.soldOut === new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409});
     sub += +i.price * +i.qty;
   }
   const disc = Math.min(sub, Math.max(0, +o.disc || 0));
