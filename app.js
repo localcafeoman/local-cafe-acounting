@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796850738';
+import {DICT} from './i18n-dict.js?v=1796865121';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -663,15 +663,15 @@ const postFn = async (path, body) => { const r = await fetch(PAY_FN + path, {met
 let sbLoaded = '';
 const loadSB = src => sbLoaded === src && window.SmartBox ? Promise.resolve() : new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = src; sc.onload = () => { sbLoaded = src; ok(); }; sc.onerror = no; document.head.appendChild(sc); });
 async function payOnline(id) {
-  toast('جاري فتح صفحة الدفع…');
+  toast('جاري فتح صفحة الدفع…'); let stage = 'A';
   try {
     const j = await postFn('/start', {id, back: location.href.split('#')[0], lang: LANG});
     if (j.paid) return toast('هذا الطلب مدفوع');
-    await loadSB(j.script);
-    const done = async data => { toast('جاري التأكد من الدفع…'); for (let k = 0; k < 4; k++) { try { const v = await postFn('/verify', {id, data}); if (v.paid) return toast('تم الدفع بنجاح ✓'); } catch (e) {} await new Promise(r => setTimeout(r, 2500)); } toast('ما تأكد الدفع بعد. لو انخصم المبلغ، تواصل مع المقهى'); };
+    stage = 'B'; await loadSB(j.script);
+    stage = 'C'; const done = async data => { toast('جاري التأكد من الدفع…'); for (let k = 0; k < 4; k++) { try { const v = await postFn('/verify', {id, data}); if (v.paid) return toast('تم الدفع بنجاح ✓'); } catch (e) {} await new Promise(r => setTimeout(r, 2500)); } toast('ما تأكد الدفع بعد. لو انخصم المبلغ، تواصل مع المقهى'); };
     SmartBox.Checkout.configure = {...j.box, completeCallback: done, errorCallback: () => toast('ما تم الدفع، جرّب مرة ثانية'), cancelCallback: () => toast('ألغيت الدفع، طلبك ما يوصل للمقهى إلا بعد الدفع')};
     SmartBox.Checkout.showSmartBox();
-  } catch (e) { console.warn('pay', e); toast(e.why === 'not set up' ? 'الدفع أونلاين غير مفعّل حالياً، اختر طريقة ثانية' : e.status === 409 ? 'تغيّرت الأسعار، عدّل طلبك ثم ادفع' : 'تعذّر فتح صفحة الدفع، جرّب مرة ثانية'); }
+  } catch (e) { console.warn('pay', e); toast(e.why === 'not set up' ? 'الدفع أونلاين غير مفعّل حالياً، اختر طريقة ثانية' : e.status === 409 ? 'تغيّرت الأسعار، عدّل طلبك ثم ادفع' : `تعذّر فتح صفحة الدفع، جرّب مرة ثانية (${stage}${e.status ? '-' + e.status : ''}${e.why && e.why !== 'failed' ? ' ' + e.why : ''})`); }
 }
 
 let trackUnsub = null, trackId = '';
