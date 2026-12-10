@@ -268,3 +268,70 @@ exports.reportNow = onRequest({region: REGION, cors: true, maxInstances: 2}, asy
   } catch (e) { console.error(e); res.status(e.code === 503 ? 503 : 500).json({error: e.code === 503 ? 'not set up' : String(e.message || 'failed').slice(0, 120)}); }
 });
 exports._test.buildReport = buildReport; exports._test.reportHTML = reportHTML; exports._test.omDay = omDay;
+
+/* ---------- Order notifications to the customer's phone (Web Push, free) ----------
+   The keys (VAPID) are made here the first time: the private one sits in paykeys/vapid (no app can read it).
+   Subscriptions sit in pushsubs/{orderId}, which no app can read either.
+     GET  /key                     -> the public key the phone needs to subscribe
+     POST /sub    {id, sub, back}  -> saves the phone's subscription for that order
+     POST /notify {id}  (staff sign-in token) -> sends the order's current status to the customer */
+const STAFF_ROLES_OK = s => s && s.active === true;
+async function vapid() {
+  const ref = db.doc('paykeys/vapid'); const d = (await ref.get()).data();
+  if (d && d.pub && d.priv) return d;
+  const k = require('web-push').generateVAPIDKeys(); const v = {pub: k.publicKey, priv: k.privateKey, at: Date.now()};
+  try { await ref.create(v); return v; } catch (e) { return (await ref.get()).data(); } /* another call made them first */
+}
+const OT_TO = {car: 'لسيارتك', table: 'لطاولتك', delivery: 'لعنوانك'};
+function pushText(o) {
+  const n = o.no ? ` رقم ${o.no}` : '';
+  return {preparing: `طلبك${n} قيد التحضير الحين ☕`, ready: `طلبك${n} جاهز وفي الطريق ${OT_TO[o.otype || 'car'] || OT_TO.car} 🎉`, delivered: 'تم تسليم طلبك، بالعافية! ☕ قيّم تجربتك معنا', cancelled: `تم إلغاء طلبك${n}`}[o.status] || '';
+}
+async function notifyOrder(id) {
+  const [od, sd] = await Promise.all([db.doc('orders/' + id).get(), db.doc('pushsubs/' + id).get()]);
+  const o = od.data(); const ps = sd.data();
+  if (!o || !ps || !(ps.subs || []).length) return {sent: 0};
+  const body = pushText(o); if (!body || ps.last === o.status) return {sent: 0};
+  const v = await vapid(); const wp = require('web-push');
+  const st = (await db.doc('settings/main').get()).data() || {};
+  const url = ps.back && okBack(ps.back) ? `${ps.back.split('#')[0].split('?')[0]}?t=${id}#track-${id}` : '';
+  const payload = JSON.stringify({title: st.name || 'Local Cafe', body, url, tag: 'order-' + id});
+  const keep = []; let sent = 0;
+  for (const s of ps.subs) {
+    try { await wp.sendNotification(s, payload, {vapidDetails: {subject: 'mailto:noreply@localcafe.app', publicKey: v.pub, privateKey: v.priv}, TTL: 3600, urgency: 'high'}); sent++; keep.push(s); }
+    catch (e) { if (![404, 410].includes(e.statusCode)) { console.warn('push', e.statusCode, String(e.body || e.message).slice(0, 200)); keep.push(s); } }
+  }
+  if (['delivered', 'cancelled'].includes(o.status) || !keep.length) await db.doc('pushsubs/' + id).delete();
+  else await db.doc('pushsubs/' + id).update({subs: keep, last: o.status});
+  return {sent};
+}
+const okSub = s => s && typeof s.endpoint === 'string' && /^https:\/\//.test(s.endpoint) && s.endpoint.length < 1000 && s.keys && typeof s.keys.p256dh === 'string' && typeof s.keys.auth === 'string' && s.keys.p256dh.length < 200 && s.keys.auth.length < 100;
+
+exports.push = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutSeconds: 30}, async (req, res) => {
+  try {
+    const p = req.path.replace(/\/+$/, '');
+    if (p.endsWith('/key')) return res.json({key: (await vapid()).pub});
+    if (req.method !== 'POST') return res.status(405).json({error: 'POST'});
+    const b = req.body || {}; const id = String(b.id || '');
+    if (!/^[A-Za-z0-9_-]{5,40}$/.test(id)) return res.status(400).json({error: 'bad id'});
+    if (p.endsWith('/sub')) {
+      const sub = b.sub && {endpoint: b.sub.endpoint, keys: {p256dh: b.sub.keys?.p256dh, auth: b.sub.keys?.auth}};
+      if (!okSub(sub)) return res.status(400).json({error: 'bad sub'});
+      const o = (await db.doc('orders/' + id).get()).data();
+      if (!o || ['delivered', 'cancelled'].includes(o.status)) return res.status(409).json({error: 'order closed'});
+      const ref = db.doc('pushsubs/' + id);
+      await db.runTransaction(async t => { const d = (await t.get(ref)).data() || {}; const subs = (d.subs || []).filter(x => x.endpoint !== sub.endpoint).concat(sub).slice(-3);
+        t.set(ref, {subs, at: Date.now(), last: d.last || o.status, ...(b.back && okBack(String(b.back)) ? {back: String(b.back).slice(0, 300)} : {})}, {merge: true}); });
+      return res.json({ok: true});
+    }
+    if (p.endsWith('/notify')) {
+      const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
+      const u = await getAuth().verifyIdToken(tok).catch(() => null);
+      const s = u && (await db.doc('staff/' + u.uid).get()).data();
+      if (!STAFF_ROLES_OK(s)) return res.status(403).json({error: 'staff only'});
+      return res.json(await notifyOrder(id));
+    }
+    res.status(404).json({error: 'not found'});
+  } catch (e) { console.error(e); res.status(500).json({error: 'failed'}); }
+});
+exports._test.pushText = pushText;

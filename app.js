@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796929793';
+import {DICT} from './i18n-dict.js?v=1796930553';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -412,7 +412,9 @@ addEventListener('hashchange', () => { drawer = false; closeSheet(); render(); s
 
 function render() {
   const r = route();
-  const mf = document.querySelector('link[rel=manifest]'); if (mf) { const want = (r === '' || staffRoutes.includes(r)) ? 'manifest.webmanifest' : 'manifest-menu.webmanifest'; if (!mf.href.endsWith(want)) mf.setAttribute('href', want); }
+  const mf = document.querySelector('link[rel=manifest]'); if (mf) { const want = (r === '' || staffRoutes.includes(r)) ? 'manifest.webmanifest' : r.startsWith('track-') ? 'manifest-track.webmanifest' : 'manifest-menu.webmanifest'; if (!mf.href.endsWith(want)) mf.setAttribute('href', want); }
+  /* On an order page the address carries ?t=<order>, so "Add to Home Screen" (iPhone) saves that order's page. */
+  try { const want = r.startsWith('track-') ? '?t=' + encodeURIComponent(r.slice(6)) : ''; if (location.search !== want && (want || /[?&]t=/.test(location.search))) history.replaceState(history.state, '', location.pathname + want + location.hash); } catch (e) {}
   if (r.startsWith('coupon-')) return openCoupon(r.slice(7));
   if (r.startsWith('gift-')) return renderGift(r.slice(5));
   if (r.startsWith('track-')) return renderTrack(r.slice(6));
@@ -741,10 +743,58 @@ function renderTrack(id) {
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
   ${o.status === 'delivered' && !o.giftFor ? rateBox(o) : ''}
   ${o.status === 'new' && o.source === 'qr' && !o.giftFor ? `<button class="btn block" data-act="cancel-mine" data-id="${o.id}" style="color:#b3121f"><i data-lucide="x"></i> إلغاء الطلب</button>` : ''}
-  <p class="mute small" style="text-align:center;margin:0">نرسل لك تحديثات الطلب على الواتساب. تقدر تسكّر الصفحة.</p>
+  ${trackLive(o) ? pushBox(o) : ''}
   <a class="btn block" href="#menu"><i data-lucide="coffee"></i> طلب جديد</a></div></div>`;
   icons();
+  if (trackLive(o)) { keepOpenPop(o.id); if (pushOK() && Notification.permission === 'granted' && !pushOn(o.id) && !pushTried[o.id]) { pushTried[o.id] = 1; pushSub(o.id, true).then(ok => ok && route() === 'track-' + o.id && renderTrack(o.id)); } }
 }
+
+/* ---------- order notifications (customer) ----------
+   After ordering, the customer can allow notifications: when staff change the order's status, the server sends
+   a notification to the phone even if the page is closed. iPhone allows this only from a page added to the home screen. */
+const PUSH_FN = PAY_FN.replace(/amwal$/, 'push');
+const trackLive = o => o && ['new', 'preparing', 'ready'].includes(o.status) && !o.giftFor && !waitPay(o);
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushOK = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushOn = id => { try { return localStorage.getItem('lc.push.' + id) === '1'; } catch (e) { return false; } };
+const pushTried = {};
+const b64u = s => { const r = atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(r, c => c.charCodeAt(0)); };
+async function pushSub(id, quiet) {
+  try {
+    if (!pushOK()) throw new Error('no push');
+    if (Notification.permission !== 'granted') {
+      if (quiet) return false;
+      const p = await Notification.requestPermission();
+      if (p !== 'granted') { toast(p === 'denied' ? 'الإشعارات مقفلة من إعدادات المتصفح' : 'ما تم تفعيل الإشعارات'); return false; }
+    }
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('no sw')), 8000))]);
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) { const {key} = await (await fetch(PUSH_FN + '/key')).json(); sub = await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: b64u(key)}); }
+    const r = await fetch(PUSH_FN + '/sub', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({id, sub: sub.toJSON(), back: location.origin + location.pathname})});
+    if (!r.ok) throw new Error('sub ' + r.status);
+    try { localStorage.setItem('lc.push.' + id, '1'); } catch (e) {}
+    if (!quiet) toast('تمام! بنرسل لك إشعار لما يجهز طلبك');
+    return true;
+  } catch (e) { console.warn('push', e); if (!quiet) toast('تعذّر تفعيل الإشعارات على هذا الجهاز'); return false; }
+}
+function pushBox(o) {
+  if (pushOn(o.id)) return '<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="bell"></i> الإشعارات مفعّلة، بنخبرك لما يجهز طلبك</div>';
+  if (pushOK()) return `<div class="card pad pushc"><div class="row"><i data-lucide="bell-ring"></i><div class="sp"><b>نخبرك لما يجهز طلبك؟</b><div class="mute small">يوصلك إشعار على جوالك حتى لو سكّرت الصفحة</div></div></div><button class="btn pri block" data-act="push-on" data-id="${o.id}"><i data-lucide="bell"></i> فعّل الإشعارات</button></div>`;
+  if (isIOS && !standalone()) return `<div class="card pad pushc"><div class="row"><i data-lucide="bell-ring"></i><div class="sp"><b>تبي يوصلك إشعار لما يجهز طلبك؟</b><div class="mute small">في الآيفون، أضف الصفحة للشاشة الرئيسية أول:</div></div></div><ol class="iosteps"><li>اضغط زر المشاركة <i data-lucide="share"></i> تحت الشاشة</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>افتح «Local» من الشاشة الرئيسية واضغط «فعّل الإشعارات»</li></ol></div>`;
+  return '';
+}
+function keepOpenPop(id) {
+  try { if (sessionStorage.getItem('lc.kp.' + id)) return; sessionStorage.setItem('lc.kp.' + id, '1'); } catch (e) {}
+  $('.kpop')?.remove();
+  const d = document.createElement('div'); d.className = 'kpop'; d.setAttribute('role', 'status');
+  const draw = () => { d.innerHTML = `<button class="btn icon ghost x" aria-label="إغلاق"><i data-lucide="x"></i></button><p>خلّ هالصفحة مفتوحة عشان تتابع طلبك أول بأول، وتقدر تستخدم جوالك عادي 😊</p>${pushOn(id) ? '<p class="b2"><i data-lucide="bell"></i> وبنرسل لك إشعار لما يجهز طلبك</p>' : pushOK() ? `<button class="btn pri sm" data-pp><i data-lucide="bell"></i> فعّل الإشعارات</button>` : ''}<span class="bar"></span>`; icons(); };
+  draw(); document.body.appendChild(d);
+  const t = setTimeout(() => d.remove(), 15000);
+  d.onclick = async e => { if (e.target.closest('.x')) { clearTimeout(t); d.remove(); } else if (e.target.closest('[data-pp]')) { if (await pushSub(id)) { draw(); if (route() === 'track-' + id) renderTrack(id); } } };
+}
+/* Staff side: after a status change, ask the server to notify the customer (does nothing if they didn't allow notifications). */
+async function notifyCust(id) { try { await fetch(PUSH_FN + '/notify', {method: 'POST', headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken()}, body: JSON.stringify({id})}); } catch (e) {} }
 
 const canEdit = o => o.status === 'new' && o.source === 'qr' && !o.paid && !o.giftFor && !o.gift;
 /* Put the order back in the cart so the customer can change it before preparing starts. */
@@ -1811,7 +1861,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
@@ -1844,7 +1894,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
