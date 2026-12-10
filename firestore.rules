@@ -91,7 +91,7 @@ service cloud.firestore {
         && (!('loc' in d) || (d.loc is string && d.loc.size() <= 60));
     }
     function validOrder(d) {
-      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'otype', 'table', 'addr', 'loc'])
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc'])
         && okPlace(d)
         && (!('receipt' in d) || (d.receipt is string && d.receipt.size() < 700000))
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
@@ -120,7 +120,7 @@ service cloud.firestore {
           // The customer may change their own QR order until preparing starts.
           resource.data.status == 'new' && resource.data.source == 'qr' && resource.data.paid == false
           && !('giftFor' in resource.data) && resource.data.gift == ''
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'otype', 'table', 'addr', 'loc'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc'])
           && okPlace(request.resource.data)
           && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
           && okNum(request.resource.data.sub) && okNum(request.resource.data.disc) && okNum(request.resource.data.total) && okNum(request.resource.data.vat)
@@ -129,6 +129,19 @@ service cloud.firestore {
           && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
           && request.resource.data.note is string && request.resource.data.note.size() <= 200);
       allow delete: if can('invedit');
+    }
+
+    // Bank-transfer receipt photos, kept out of the order so staff screens load fast.
+    // The customer adds one with their bank-transfer order (or changes it while the order is new); anyone with the order's id may open it, like the order itself.
+    match /receipts/{id} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if request.resource.data.keys().hasOnly(['img', 'at'])
+        && request.resource.data.img is string && request.resource.data.img.size() < 700000
+        && (can('orders') || (getAfter(/databases/$(database)/documents/orders/$(id)).data.pay == 'bank'
+            && getAfter(/databases/$(database)/documents/orders/$(id)).data.paid == false
+            && getAfter(/databases/$(database)/documents/orders/$(id)).data.status == 'new'));
+      allow delete: if can('invedit') || can('orders');
     }
 
     // Coupons: anyone can check one code; each order may add one use.

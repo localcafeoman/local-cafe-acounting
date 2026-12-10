@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796935291';
+import {DICT} from './i18n-dict.js?v=1796941233';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -177,8 +177,36 @@ function shrinkPhotos() {
   if (shrunk || !can('products')) return; shrunk = true;
   S.products.filter(p => p.img && p.img.length > 45000).forEach(p => { const im = new Image(); im.onload = () => { const k = Math.min(1, 420 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); const img = c.toDataURL('image/jpeg', .72); if (img.length < p.img.length) put('products', p.id, {img}); }; im.src = p.img; });
 }
+/* A new order gets the next number; a bank-transfer photo goes to receipts/{id} in the same step.
+   If the server still has the older rules, the photo is kept inside the order as before. */
+async function saveNew(ref, o) {
+  const run = inline => F.runTransaction(db, async tx => {
+    const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n;
+    const x = {...o}; if (inline && x.rcpt) { delete x.rcpt; x.receipt = receipt; }
+    tx.set(cRef, {n}); tx.set(ref, strip(x)); if (!inline && x.rcpt) tx.set(F.doc(db, 'receipts', ref.id), {img: receipt, at: Date.now()});
+  });
+  try { await run(false); } catch (e) { if (e.code === 'permission-denied' && o.rcpt) await run(true); else throw e; }
+}
+/* Bank-transfer receipt photos live in receipts/{orderId}, not inside the order, so opening the staff screens
+   doesn't download every photo. Old orders still carrying the photo are moved once by the owner's screen. */
+const rcCache = {};
+async function receiptOf(o) {
+  if (o.receipt) return o.receipt; if (!o.rcpt) return '';
+  if (rcCache[o.id]) return rcCache[o.id];
+  try { const d = await F.getDoc(F.doc(db, 'receipts', o.id)); return rcCache[o.id] = d.data()?.img || ''; } catch (e) { return ''; }
+}
+let rcMoved = false;
+async function moveReceipts() {
+  if (rcMoved || me?.role !== 'owner') return; rcMoved = true;
+  try {
+    const q = await F.getDocs(F.query(F.collection(db, 'orders'), F.where('receipt', '>', ''), F.limit(200)));
+    for (const d of q.docs) { const img = d.data().receipt; if (typeof img !== 'string' || !img) continue;
+      const b = F.writeBatch(db); b.set(F.doc(db, 'receipts', d.id), {img, at: d.data().at || Date.now()}); b.update(d.ref, {receipt: '', rcpt: true}); await b.commit(); }
+  } catch (e) { console.warn('receipts move', e.code || e); }
+}
+let staffGen = 0;
 function startStaff() {
-  stopStaff(); setTimeout(shrinkPhotos, 4000);
+  stopStaff(); staffGen++; setTimeout(shrinkPhotos, 4000);
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'pay', 'amwal'), d => { S.amwal = d.data() || {}; soon(); }, () => {}));
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'report', 'mail'), d => { S.rmail = d.data() || {}; soon(); }, () => {}));
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
@@ -189,7 +217,13 @@ function startStaff() {
       const ed = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().edited > Date.now() - 60000 && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (ed.length) { staffPing(`العميل عدّل الطلب #${ed[ed.length - 1].doc.data().no}`); }
       const arr = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().arrived > Date.now() - 120000 && ['new', 'preparing', 'ready'].includes(c.doc.data().status) && !c.doc.metadata.hasPendingWrites && !arrivedSeen[c.doc.id]);
       arr.forEach(c => { arrivedSeen[c.doc.id] = 1; const o = c.doc.data(); staffPing(`🚗 الزبون وصل: طلب #${o.no}${o.car?.plate ? ' · لوحة ' + o.car.plate : ''}${o.car?.color || o.car?.type ? ' · ' + [o.car.color, o.car.type].filter(Boolean).join(' ') : ''}`); }); }
-    firstOrders = false; soon(); }, e => { console.warn('orders', e.code); if (e.code !== 'permission-denied') retry(); }));
+    if (firstOrders) { setTimeout(rest, 300); setTimeout(moveReceipts, 8000); } firstOrders = false; soon(); }, e => { console.warn('orders', e.code); if (e.code !== 'permission-denied') retry(); }));
+  /* The orders come first; the other sections start right after, so they don't slow down the first screen. */
+  let restOn = false; const gen = staffGen; const rest = () => { if (restOn || gen !== staffGen) return; restOn = true; startRest(); };
+  setTimeout(rest, ['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos', 'reports'].some(can) ? 2500 : 0);
+}
+function startRest() {
+  if (!me) return;
   if (can('purchases') || can('dashboard') || can('reports')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers') || can('reports')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
   if (can('coupons')) unsubs.push(listen('coupons', F.collection(db, 'coupons'), d => ({...d.data(), code: d.id})));
@@ -200,7 +234,7 @@ function startStaff() {
   if (can('purchases')) unsubs.push(listen('porders', F.collection(db, 'porders')));
   if (me?.role === 'owner') unsubs.push(listen('ratings', F.query(F.collection(db, 'ratings'), F.orderBy('at', 'desc'), F.limit(300))));
 }
-function stopStaff() { unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
+function stopStaff() { staffGen++; unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
 
 /* ---------- auth ---------- */
 let me = null; let meUnsub = null;
@@ -690,23 +724,22 @@ async function placeOrder() {
   const t = totals(); const pay = posMode ? ck.pay : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
   const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: posMode || curType() === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: ck.phone.trim(), note: ck.note.trim()});
-  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode && pay !== 'online'; if (!posMode && pay === 'bank') o.receipt = receipt;
+  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode && pay !== 'online'; if (!posMode && pay === 'bank') o.rcpt = true;
   if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
   placing = true;
   if (editing && !posMode) {
     const id = editing.id;
-    try { await F.updateDoc(F.doc(db, 'orders', id), {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, otype: o.otype, table: o.table || '', addr: o.addr || '', loc: o.loc || '', edited: Date.now(), ...(o.pay === 'bank' ? {receipt} : {})});
+    try { const up = {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, otype: o.otype, table: o.table || '', addr: o.addr || '', loc: o.loc || '', edited: Date.now()};
+      if (o.pay !== 'bank') await F.updateDoc(F.doc(db, 'orders', id), up);
+      else { try { const b = F.writeBatch(db); b.update(F.doc(db, 'orders', id), {...up, rcpt: true, receipt: ''}); b.set(F.doc(db, 'receipts', id), {img: receipt, at: Date.now()}); await b.commit(); }
+        catch (er) { if (er.code !== 'permission-denied') throw er; await F.updateDoc(F.doc(db, 'orders', id), {...up, receipt}); } } /* older rules: keep the photo in the order */
       cart = []; cartMeta = {coupon: null, gift: null}; editing = null; ck.note = ''; receipt = ''; closeSheet(); toast('تم تعديل طلبك'); go('track-' + id);
     } catch (e) { if (e.code === 'permission-denied') { toast('بدأ تحضير طلبك، ما يمكن تعديله الحين'); cart = []; cartMeta = {coupon: null, gift: null}; editing = null; closeSheet(); go('track-' + id); } else fail(e); } finally { placing = false; }
     return;
   }
   try {
     const ref = F.doc(F.collection(db, 'orders'));
-    await F.runTransaction(db, async tx => {
-      const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef);
-      const n = (c.exists() ? c.data().n : 100) + 1; o.no = n;
-      tx.set(cRef, {n}); tx.set(ref, strip(o));
-    });
+    await saveNew(ref, o);
     if (posMode) audit('إضافة', 'طلب #' + o.no + ' (كاشير)', o.total);
     if (coupon) F.updateDoc(F.doc(db, 'coupons', coupon.code), {used: F.increment(1)}).catch(() => {});
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
@@ -855,7 +888,7 @@ async function editOrder(id) {
   cart = []; o.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); const sel = i.sel || {};
     if (p) addLine(p, Object.keys(sel).length ? sel : defSel(p), i.qty); else cart.push({key: i.pid + '|' + JSON.stringify(sel), pid: i.pid, name: i.name, opts: i.opts || '', sel, price: i.price, cost: i.cost || 0, qty: i.qty}); });
   cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no};
-  Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || ''; ck.otype = otypeOf(o); ck.table = o.table || ''; ck.addr = o.addr || ck.addr; ck.loc = o.loc || '';
+  Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || (o.rcpt ? await receiptOf(o) : ''); ck.otype = otypeOf(o); ck.table = o.table || ''; ck.addr = o.addr || ck.addr; ck.loc = o.loc || '';
   go('menu'); toast('أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»');
 }
 
@@ -965,9 +998,9 @@ function giftBuy() {
       try {
         await F.setDoc(F.doc(db, 'gifts', gc), g);
         const o = mkOrder({items: [{pid: 'gift', name: `هدية لـ ${g.to}: ${items.map(i => i.qty + '× ' + i.name).join('، ')}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {}, pay: gpay, source: 'qr', name: d.from.trim(), phone: d.phone.trim(), note: gpay === 'bank' ? 'هدية: تأكد من إيصال التحويل وفعّل البطاقة' : 'هدية: دفع أونلاين'});
-        Object.assign(o, {staffId: '', giftDone: false, paid: false, giftFor: gc, vat: 0}); if (gpay === 'bank') o.receipt = receipt;
+        Object.assign(o, {staffId: '', giftDone: false, paid: false, giftFor: gc, vat: 0}); if (gpay === 'bank') o.rcpt = true;
         const ref = F.doc(F.collection(db, 'orders'));
-        await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n; tx.set(cRef, {n}); tx.set(ref, strip(o)); });
+        await saveNew(ref, o);
         try { const mine = JSON.parse(localStorage.getItem('lc.gifts') || '[]'); mine.push(gc); localStorage.setItem('lc.gifts', JSON.stringify(mine.slice(-20))); } catch (er) {}
         try { const m = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}'); m[gc] = {id: ref.id, pay: gpay}; localStorage.setItem('lc.giftOrd', JSON.stringify(m)); } catch (er) {}
         receipt = ''; closeSheet(); go('gift-' + gc); if (gpay === 'online') payOnline(ref.id);
@@ -1276,7 +1309,7 @@ function orderCard(o) {
   ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
-  <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || o.pay === 'gift') && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
+  <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || o.pay === 'gift') && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ر.ع، فعّل الهدية</button>` : ''}
   ${(next && !(o.giftFor && !o.paid)) || (o.phone && !['delivered', 'cancelled'].includes(o.status)) ? `<div class="ordact">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}</div>` : ''}
   <div class="ordtools">${['delivered', 'cancelled'].includes(o.status) ? `<button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة" title="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}${o.giftFor && isOwner() ? `${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button>` : ''}<button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
@@ -1717,7 +1750,7 @@ async function giftHand(gc) {
   Object.assign(o, {staffId: me.id, paid: true, giftDone: false});
   try {
     const ref = F.doc(F.collection(db, 'orders'));
-    await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n; tx.set(cRef, {n}); tx.set(ref, strip(o)); });
+    await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n; tx.set(cRef, {n}); tx.set(ref, strip(o)); if (o.rcpt) tx.set(F.doc(db, 'receipts', ref.id), {img: receipt, at: Date.now()}); });
     await useGift({...o, id: ref.id});
     audit('تسليم', 'هدية ' + gc + ' · طلب #' + o.no, g.to || ''); chime(); toast(`تم تسليم الهدية، الطلب #${o.no} في الطلبات النشطة`); go('orders');
   } catch (er) { fail(er); }
@@ -1730,7 +1763,7 @@ function vGifts() {
   <div class="car"><i data-lucide="user"></i><div class="sp"><b>${esc(o.name || '—')}</b><div class="small mute" dir="ltr" style="text-align:end">${esc(o.phone || '')}</div></div><b class="num">${money(o.total)}</b></div>
   <ul>${(S.gifts.find(g => g.code === o.giftFor)?.items || []).map(i => `<li><b>${i.qty}×</b><span>${esc(i.name)}</span></li>`).join('') || `<li>${esc(o.items[0]?.name || '')}</li>`}</ul>
   <div class="small mute">إلى: <b>${esc(S.gifts.find(g => g.code === o.giftFor)?.to || '')}</b></div>
-  ${o.receipt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
+  ${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   <div class="ordact"><button class="btn pri" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="check"></i> تأكدت من الدفع، فعّل الهدية</button></div>
   ${isOwner() ? `<div class="ordtools"><button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button></div>` : ''}</article>`).join('')}</div>` : ''; })()}
   <div class="row" style="margin-bottom:14px"><input class="in" id="redeem" dir="ltr" placeholder="كود الهدية" style="max-width:220px;text-transform:uppercase"><button class="btn" data-act="redeem"><i data-lucide="search"></i> فحص الرصيد</button><button class="btn pri" data-act="gift-scan"><i data-lucide="scan-line"></i> امسح باركود الهدية</button></div>
@@ -1942,7 +1975,7 @@ document.addEventListener('click', e => {
     otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
     'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
     'add-more': () => { closeSheet(); setTimeout(() => ($('.cats') || $('.item'))?.scrollIntoView({behavior: 'smooth', block: 'start'}), 150); },
-    receipt: () => { const o = S.orders.find(x => x.id === d.id); if (o?.receipt) sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
+    receipt: async () => { const o = S.orders.find(x => x.id === d.id); const img = o && await receiptOf(o); if (!img) return toast('ما فيه إيصال'); sheet(`${sh('إيصال التحويل · طلب ' + o.no)}<div class="sec"><img src="${img}" alt="" style="width:100%;border-radius:14px"><div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>المبلغ المطلوب</span>${money(o.total)}</div></div></div>`); },
     'edit-cancel': () => { const id = editing?.id; editing = null; cart = []; cartMeta = {coupon: null, gift: null}; go(id ? 'track-' + id : 'menu'); },
     'use-gift': async () => { const g = await fetchGift(d.code); if (!g || !(g.balance > 0)) return toast('الهدية غير متاحة');
       cartMeta.gift = g; posMode = false; if (!ck.name) ck.name = g.to || ''; if (!ck.phone) ck.phone = g.toPhone || '';
@@ -1956,7 +1989,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'my-orders': () => myOrders(), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'my-orders': () => myOrders(), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); const img = o && await receiptOf(o); if (img) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${img}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
