@@ -12,3 +12,7 @@ git clone https://github.com/localcafeoman/local-cafe-acounting && cd local-cafe
 Then in the app: Settings › الدفع أونلاين (أمول باي): Merchant ID, Terminal ID, Secure Key, account type, enable.
 The secure key is written to `paykeys/amwal` (no app can read it back; only the function reads it).
 To switch to another merchant account later, type the new details in the same form and save. No code change.
+
+## Daily email report
+Functions `dailyReport` (every day 00:00 Asia/Muscat, emails the day that ended) and `reportNow` (owner test button).
+Settings › التقرير اليومي بالإيميل: recipients, Gmail address, Gmail App Password (stored in `paykeys/mail`, write-only).

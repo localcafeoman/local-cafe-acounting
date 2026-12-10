@@ -41,6 +41,9 @@ service cloud.firestore {
     match /pay/{id} {
       allow read, write: if isStaff() && staffDoc().role == 'owner';
     }
+    match /report/{id} {
+      allow read, write: if isStaff() && staffDoc().role == 'owner';
+    }
     match /paykeys/{id} {
       allow read: if false;
       allow write: if isStaff() && staffDoc().role == 'owner';

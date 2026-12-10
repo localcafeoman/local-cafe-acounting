@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796872183';
+import {DICT} from './i18n-dict.js?v=1796872987';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -180,6 +180,7 @@ function shrinkPhotos() {
 function startStaff() {
   stopStaff(); setTimeout(shrinkPhotos, 4000);
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'pay', 'amwal'), d => { S.amwal = d.data() || {}; soon(); }, () => {}));
+  if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'report', 'mail'), d => { S.rmail = d.data() || {}; soon(); }, () => {}));
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
   if (['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos', 'reports'].some(can)) unsubs.push(F.onSnapshot(F.query(F.collection(db, 'orders'), F.where('at', '>=', since.getTime())), snap => {
     S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at);
@@ -665,6 +666,12 @@ async function useGift(o) {
    the phone asks it for a signed payment box, the customer pays in Amwal's own window,
    and the server checks with Amwal before the order is marked paid. */
 const waitPay = o => o.pay === 'online' && !o.paid && o.source === 'qr';
+async function reportNow() {
+  if (!S.rmail?.hasPass) return toast('احفظ بيانات الإيميل أول');
+  toast('جاري إرسال التقرير…');
+  try { const r = await fetch(PAY_FN.replace(/amwal$/, 'reportNow'), {method: 'POST', headers: {Authorization: 'Bearer ' + await auth.currentUser.getIdToken()}}); const j = await r.json().catch(() => ({}));
+    if (r.ok && j.sent) toast('انرسل التقرير ✓ شيّك الإيميل'); else toast(j.error === 'not set up' ? 'بيانات الإيميل ناقصة' : /Invalid login|535|Username and Password/i.test(j.error || '') ? 'جيميل رفض الدخول: تأكد من الإيميل وكلمة مرور التطبيقات' : 'ما انرسل: ' + (j.error || r.status)); } catch (e) { toast('تعذّر الاتصال بالسيرفر'); }
+}
 const PAY_FN = firebaseConfig.emulator ? `http://127.0.0.1:5001/${firebaseConfig.projectId}/me-central1/amwal` : `https://me-central1-${firebaseConfig.projectId}.cloudfunctions.net/amwal`;
 const postFn = async (path, body) => { const r = await fetch(PAY_FN + path, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)}); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.error || 'failed'), {status: r.status, why: j.error}); return j; };
 let sbLoaded = '';
@@ -1684,6 +1691,14 @@ function vSettings() {
   <label class="f">نوع الحساب<select class="in" name="live"><option value="0" ${S.amwal?.live ? '' : 'selected'}>تجريبي (UAT)</option><option value="1" ${S.amwal?.live ? 'selected' : ''}>حقيقي (Live)</option></select></label>
   <p class="mute small" style="margin:0">المفتاح السري ينحفظ في مكان ما يقرأه إلا السيرفر، وما يطلع على الشاشة مرة ثانية. لتغيير الحساب لاحقاً اكتب بيانات الحساب الجديد واحفظ.</p>
   <button class="btn pri">حفظ الدفع أونلاين</button></form>` : ''}
+  ${isOwner() ? (() => { const r = S.rmail || {}; return `<form id="rmf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="mail"></i> التقرير اليومي بالإيميل</h3>
+  <p class="mute small" style="margin:0">كل يوم الساعة 12 بالليل بتوقيت عمان يوصلك تقرير اليوم: المبيعات وطرق الدفع والطلبات والهدايا والأكثر طلباً.</p>
+  <label class="chk"><input type="checkbox" name="on" ${r.on ? 'checked' : ''}> تشغيل التقرير اليومي</label>
+  <label class="f">يوصل على الإيميل (لأكثر من إيميل افصل بفاصلة)<input class="in" name="to" dir="ltr" inputmode="email" value="${esc(r.to || '')}"></label>
+  <label class="f">يرسل من حساب جيميل<input class="in" name="from" dir="ltr" inputmode="email" placeholder="example@gmail.com" value="${esc(r.from || '')}"></label>
+  <label class="f">كلمة مرور التطبيقات لهذا الجيميل (App Password)<input class="in" name="pass" type="password" dir="ltr" autocomplete="off" placeholder="${r.hasPass ? '•••••••• محفوظة، اتركها فاضية إذا ما تبي تغيّرها' : '16 حرف من إعدادات جوجل'}"></label>
+  ${r.lastSent ? `<p class="mute small" style="margin:0">آخر تقرير انرسل: ${esc(r.lastDay || '')} · ${fmtTime(r.lastSent)}</p>` : ''}
+  <button class="btn pri block">حفظ</button><button type="button" class="btn block" data-act="report-now"><i data-lucide="send"></i> أرسل تقرير تجريبي الحين</button></form>`; })() : ''}
   ${S.products.length ? '' : '<div class="card pad sec" style="margin:0"><h3><i data-lucide="coffee"></i> المنيو فارغ</h3><button class="btn" data-act="seed-menu">إضافة منيو مبدئي</button></div>'}</div></div>`;
 }
 
@@ -1694,6 +1709,12 @@ function afterStaff(r) {
   if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => { audit('تعديل', 'إعدادات نقاط الولاء'); toast('تم الحفظ'); }).catch(fail); };
   if (r === 'dashboard') drawChart();
   if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
+  if (r === 'settings' && $('#rmf')) $('#rmf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    const okMail = x => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x); const to = d.to.split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
+    const v = {on: !!d.on, to: to.join(', '), from: d.from.trim(), hasPass: !!(S.rmail?.hasPass || d.pass.trim()), at: Date.now(), by: me.name};
+    if (to.some(x => !okMail(x)) || (v.from && !okMail(v.from))) return toast('اكتب الإيميل صح');
+    if (v.on && (!to.length || !v.from || !v.hasPass)) return toast('اكتب الإيميل اللي يستلم وحساب الجيميل وكلمة مرور التطبيقات قبل التشغيل');
+    try { if (d.pass.trim()) await F.setDoc(F.doc(db, 'paykeys', 'mail'), {pass: d.pass.replace(/\s+/g, '')}); await F.setDoc(F.doc(db, 'report', 'mail'), v, {merge: true}); audit('تعديل', 'التقرير اليومي بالإيميل', v.on ? 'مفعّل' : 'موقف'); e.target.pass.value = ''; toast('تم الحفظ'); } catch (er) { fail(er); } };
   if (r === 'settings' && $('#amf')) $('#amf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     const v = {mid: d.mid.trim(), tid: d.tid.trim(), live: d.live === '1', hasKey: !!(S.amwal?.hasKey || d.key.trim()), at: Date.now(), by: me.name};
     if (d.payOnline && (!v.mid || !v.tid || !v.hasKey)) return toast('اكتب Merchant ID و Terminal ID والمفتاح السري قبل التفعيل');
@@ -1769,7 +1790,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); if (o?.receipt) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${o.receipt}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });

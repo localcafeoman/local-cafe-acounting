@@ -145,3 +145,82 @@ exports.amwal = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutS
 });
 
 exports._test = {sign, utcStamp};
+
+/* ---------- Daily report by email ----------
+   Every night at 00:00 Oman time it emails the day that just ended (orders, sales, payments, gifts, best sellers).
+   Settings (owner only): report/mail {on, to, from}; the Gmail app password sits in paykeys/mail {pass} (never readable from an app).
+   POST /report-now with the owner's sign-in token sends today's report at once, as a test. */
+const {onSchedule} = require('firebase-functions/v2/scheduler');
+const {getAuth} = require('firebase-admin/auth');
+const OM = 4 * 3600e3; /* Oman is UTC+4 all year */
+const omDay = t => new Date(t + OM).toISOString().slice(0, 10);
+const dayRange = key => { const a = Date.parse(key + 'T00:00:00Z') - OM; return [a, a + 864e5]; };
+const PAYN = {cash: 'نقدي', card: 'شبكة', bank: 'تحويل بنكي', online: 'أونلاين', atcar: 'عند الاستلام', gift: 'هدية'};
+const OTN = {car: 'سيارة', table: 'طاولة', delivery: 'توصيل'};
+const esc2 = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+async function buildReport(key) {
+  const [a, b] = dayRange(key);
+  const [os, gs, st] = await Promise.all([db.collection('orders').where('at', '>=', a).where('at', '<', b).get(), db.collection('gifts').where('at', '>=', a).where('at', '<', b).get(), db.doc('settings/main').get()]);
+  const orders = os.docs.map(d => d.data()); const cafe = (st.data() || {}).name || 'المقهى';
+  const unpaidOnline = o => o.pay === 'online' && !o.paid && o.source === 'qr';
+  const valid = orders.filter(o => o.status !== 'cancelled' && !o.giftFor && !unpaidOnline(o));
+  const r = {cafe, key, n: valid.length, gross: 0, disc: 0, net: 0, vat: 0, giftUse: 0, pay: {}, types: {}, items: {}, cancelled: 0, cancelledV: 0, abandoned: orders.filter(unpaidOnline).length, open: valid.filter(o => ['new', 'preparing', 'ready'].includes(o.status)).length};
+  for (const o of valid) {
+    r.gross += +o.sub || 0; r.disc += +o.disc || 0; r.net += (+o.total || 0) + (+o.giftUse || 0); r.vat += +o.vat || 0; r.giftUse += +o.giftUse || 0;
+    if (+o.total) r.pay[o.pay] = (r.pay[o.pay] || 0) + +o.total;
+    const t = o.source === 'pos' ? 'كاشير' : OTN[o.otype || 'car'] || 'سيارة'; r.types[t] = (r.types[t] || 0) + 1;
+    for (const l of o.items || []) { const x = r.items[l.name] ||= {q: 0, v: 0}; x.q += +l.qty || 0; x.v += (+l.qty || 0) * (+l.price || 0); }
+  }
+  if (r.giftUse) r.pay.gift = r.giftUse;
+  for (const o of orders.filter(o => o.status === 'cancelled' && !o.giftFor)) { r.cancelled++; r.cancelledV += (+o.total || 0) + (+o.giftUse || 0); }
+  const bought = orders.filter(o => o.giftFor && o.paid && o.status !== 'cancelled');
+  const staffG = gs.docs.map(d => d.data()).filter(g => !g.items && g.paid);
+  r.giftsSold = bought.length + staffG.length; r.giftsSoldV = bought.reduce((s, o) => s + (+o.total || 0), 0) + staffG.reduce((s, g) => s + (+g.amount || 0), 0);
+  r.giftsWaiting = orders.filter(o => o.giftFor && !o.paid && o.status === 'new').length;
+  r.top = Object.entries(r.items).sort((x, y) => y[1].q - x[1].q).slice(0, 8);
+  return r;
+}
+
+function reportHTML(r) {
+  const m = n => omr(n) + ' ر.ع';
+  const row = (k, v, bold) => `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee">${k}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:left;${bold ? 'font-weight:700' : ''}">${v}</td></tr>`;
+  const box = (title, rows) => `<h3 style="margin:22px 0 8px;color:#1f3a5f;font-size:16px">${title}</h3><table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px">${rows}</table>`;
+  return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#f6f3ec;padding:18px;color:#222"><div style="max-width:560px;margin:auto">
+  <h2 style="margin:0 0 4px;color:#930918">${esc2(r.cafe)}: تقرير يوم ${r.key}</h2><p style="margin:0;color:#777;font-size:13px">من 12:00 الصبح إلى 11:59 بالليل بتوقيت عمان</p>
+  ${box('المبيعات', row('عدد الطلبات', r.n) + row('صافي المبيعات', m(r.net), 1) + row('قبل الخصم', m(r.gross)) + row('الخصومات', m(r.disc)) + row('منها ضريبة', m(r.vat)) + (r.open ? row('طلبات ما خلصت بعد', r.open) : ''))}
+  ${box('طرق الدفع', Object.entries(r.pay).map(([k, v]) => row(PAYN[k] || k, m(v))).join('') || row('لا يوجد', '—'))}
+  ${box('أنواع الطلب', Object.entries(r.types).map(([k, v]) => row(k, v)).join('') || row('لا يوجد', '—'))}
+  ${box('الهدايا', row('بطاقات مباعة', `${r.giftsSold} · ${m(r.giftsSoldV)}`) + row('مستخدم من الهدايا', m(r.giftUse)) + (r.giftsWaiting ? row('بانتظار التفعيل', r.giftsWaiting) : ''))}
+  ${box('الأكثر طلباً', r.top.map(([k, x]) => row(`${esc2(k)} × ${x.q}`, m(x.v))).join('') || row('لا يوجد', '—'))}
+  ${r.cancelled || r.abandoned ? box('ملاحظات', (r.cancelled ? row('طلبات ملغية', `${r.cancelled} · ${m(r.cancelledV)}`) : '') + (r.abandoned ? row('طلبات أونلاين ما اندفعت', r.abandoned) : '')) : ''}
+  <p style="color:#999;font-size:12px;margin-top:22px">رسالة تلقائية من نظام ${esc2(r.cafe)}. لإيقافها: الإعدادات › التقرير اليومي بالإيميل.</p></div></div>`;
+}
+
+async function sendReport(key, force) {
+  const [c, k] = await Promise.all([db.doc('report/mail').get(), db.doc('paykeys/mail').get()]);
+  const cf = c.data() || {}; const pass = (k.data() || {}).pass;
+  if (!force && !cf.on) return {sent: false, why: 'off'};
+  if (!cf.to || !cf.from || !pass) throw Object.assign(new Error('mail not set up'), {code: 503});
+  const r = await buildReport(key);
+  const nodemailer = require('nodemailer');
+  const tr = nodemailer.createTransport({service: 'gmail', auth: {user: cf.from, pass: String(pass).replace(/\s+/g, '')}});
+  await tr.sendMail({from: `"${r.cafe}" <${cf.from}>`, to: cf.to, subject: `تقرير ${r.cafe} · ${key} · ${omr(r.net)} ر.ع`, html: reportHTML(r)});
+  await db.doc('report/mail').set({lastSent: Date.now(), lastDay: key}, {merge: true});
+  return {sent: true, net: r.net, n: r.n};
+}
+
+exports.dailyReport = onSchedule({schedule: '0 0 * * *', timeZone: 'Asia/Muscat', region: REGION, retryCount: 1}, async () => {
+  await sendReport(omDay(Date.now() - 3600e3)); /* the day that just ended */
+});
+
+exports.reportNow = onRequest({region: REGION, cors: true, maxInstances: 2}, async (req, res) => {
+  try {
+    const tok = String(req.headers.authorization || '').replace(/^Bearer /, '');
+    const u = await getAuth().verifyIdToken(tok).catch(() => null);
+    const s = u && (await db.doc('staff/' + u.uid).get()).data();
+    if (!s || s.role !== 'owner' || s.active !== true) return res.status(403).json({error: 'owner only'});
+    res.json(await sendReport(omDay(Date.now()), true));
+  } catch (e) { console.error(e); res.status(e.code === 503 ? 503 : 500).json({error: e.code === 503 ? 'not set up' : String(e.message || 'failed').slice(0, 120)}); }
+});
+exports._test.buildReport = buildReport; exports._test.reportHTML = reportHTML; exports._test.omDay = omDay;
