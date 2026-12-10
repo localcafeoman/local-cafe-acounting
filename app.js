@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796946553';
+import {DICT} from './i18n-dict.js?v=1796946741';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1848,7 +1848,7 @@ let brEdit = {}; /* logo/background picked but not saved yet */
 const brandV = k => k in brEdit ? brEdit[k] : (S.brand || {})[k] || '';
 const setOpen = new Set(); /* which Settings section is open (one at a time) */
 /* A saved secret shows as dots: the field holds this stand-in, never the real value (the app can't read it). */
-const KEEP = 'saved-secret-keep';
+const KEEP = 'kkkk'; /* 4 characters = 4 grey dots */
 function vSettings() {
   const st = S.settings;
   return PH('الإعدادات', 'بيانات الكافيه، رسائل الواتساب، ورمز QR للمنيو') +
@@ -1884,7 +1884,7 @@ function vSettings() {
   ${isOwner() ? `<form id="amf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="credit-card"></i> الدفع أونلاين (أموال باي)</h3>
   <label class="chk"><input type="checkbox" name="payOnline" ${st.payOnline ? 'checked' : ''}> تفعيل الدفع أونلاين للزبائن</label>
   <div class="grid2"><label class="f">Merchant ID<input class="in" name="mid" dir="ltr" inputmode="numeric" value="${esc(S.amwal?.mid || '')}"></label><label class="f">Terminal ID<input class="in" name="tid" dir="ltr" inputmode="numeric" value="${esc(S.amwal?.tid || '')}"></label></div>
-  <label class="f">Secure Key (المفتاح السري)<input class="in" name="key" type="password" dir="ltr" autocomplete="new-password" ${S.amwal?.hasKey ? `value="${KEEP}" onfocus="this.select()"` : 'placeholder="الصق المفتاح هنا"'}></label>
+  <label class="f">Secure Key (المفتاح السري)<input class="in${S.amwal?.hasKey ? ' kept' : ''}" name="key" type="password" dir="ltr" autocomplete="new-password" ${S.amwal?.hasKey ? `value="${KEEP}" onfocus="this.select()" oninput="this.classList.remove('kept')"` : 'placeholder="الصق المفتاح هنا"'}></label>
   <label class="f">نوع الحساب<select class="in" name="live"><option value="0" ${S.amwal?.live ? '' : 'selected'}>تجريبي (UAT)</option><option value="1" ${S.amwal?.live ? 'selected' : ''}>حقيقي (Live)</option></select></label>
   <button class="btn pri">حفظ الدفع أونلاين</button></form>` : ''}
   ${isOwner() ? (() => { const r = S.rmail || {}; return `<form id="rmf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="mail"></i> التقرير اليومي بالإيميل</h3>
@@ -1892,7 +1892,7 @@ function vSettings() {
   <label class="chk"><input type="checkbox" name="on" ${r.on ? 'checked' : ''}> تشغيل التقرير اليومي</label>
   <label class="f">يوصل على الإيميل (لأكثر من إيميل افصل بفاصلة)<input class="in" name="to" dir="ltr" inputmode="email" value="${esc(r.to || '')}"></label>
   <label class="f">يرسل من حساب جيميل<input class="in" name="from" dir="ltr" inputmode="email" placeholder="example@gmail.com" value="${esc(r.from || '')}"></label>
-  <label class="f">كلمة مرور التطبيقات لهذا الجيميل (App Password)<input class="in" name="pass" type="password" dir="ltr" autocomplete="new-password" ${r.hasPass ? `value="${KEEP}" onfocus="this.select()"` : 'placeholder="16 حرف من إعدادات جوجل"'}></label>
+  <label class="f">كلمة مرور التطبيقات لهذا الجيميل (App Password)<input class="in${r.hasPass ? ' kept' : ''}" name="pass" type="password" dir="ltr" autocomplete="new-password" ${r.hasPass ? `value="${KEEP}" onfocus="this.select()" oninput="this.classList.remove('kept')"` : 'placeholder="16 حرف من إعدادات جوجل"'}></label>
   ${r.lastSent ? `<p class="mute small" style="margin:0">آخر تقرير انرسل: ${esc(r.lastDay || '')} · ${fmtTime(r.lastSent)}</p>` : ''}
   <button class="btn pri block">حفظ</button><button type="button" class="btn block" data-act="report-now"><i data-lucide="send"></i> أرسل تقرير تجريبي الحين</button></form>`; })() : ''}
   ${S.products.length ? '' : '<div class="card pad sec" style="margin:0"><h3><i data-lucide="coffee"></i> المنيو فارغ</h3><button class="btn" data-act="seed-menu">إضافة منيو مبدئي</button></div>'}</div></div>`;
