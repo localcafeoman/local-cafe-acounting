@@ -8,3 +8,6 @@ export const firebaseConfig = {
   messagingSenderId: '45863506943',
   appId: '1:45863506943:web:b1e974985a181243a14dca'
 };
+
+// This café's options. sampleMenu: show the owner button that loads Local Cafe's photo menu (menu/ folder). New cafés: false.
+export const CAFE = {sampleMenu: true};

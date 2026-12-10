@@ -196,7 +196,10 @@ exports._test = {sign, utcStamp};
    POST /report-now with the owner's sign-in token sends today's report at once, as a test. */
 const {onSchedule} = require('firebase-functions/v2/scheduler');
 const {getAuth} = require('firebase-admin/auth');
-const OM = 4 * 3600e3; /* Oman is UTC+4 all year */
+/* Time zone + currency come from Settings › الهوية والألوان والعملة (settings/main tzOff, cur, dec). Default: Oman. */
+let OM = 4 * 3600e3, CUR = 'ر.ع', DEC = 3;
+async function loadZone() { const st = (await db.doc('settings/main').get()).data() || {}; OM = (st.tzOff != null ? +st.tzOff : 4) * 3600e3; CUR = st.cur || 'ر.ع'; DEC = st.dec === 2 ? 2 : 3; return st; }
+const fmt = n => (Math.round(+n * 1000) / 1000).toFixed(DEC);
 const omDay = t => new Date(t + OM).toISOString().slice(0, 10);
 const dayRange = key => { const a = Date.parse(key + 'T00:00:00Z') - OM; return [a, a + 864e5]; };
 const PAYN = {cash: 'نقدي', card: 'شبكة', bank: 'تحويل بنكي', online: 'أونلاين', atcar: 'عند الاستلام', gift: 'هدية'};
@@ -227,11 +230,11 @@ async function buildReport(key) {
 }
 
 function reportHTML(r) {
-  const m = n => omr(n) + ' ر.ع';
+  const m = n => fmt(n) + ' ' + CUR;
   const row = (k, v, bold) => `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee">${k}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;text-align:left;${bold ? 'font-weight:700' : ''}">${v}</td></tr>`;
   const box = (title, rows) => `<h3 style="margin:22px 0 8px;color:#1f3a5f;font-size:16px">${title}</h3><table style="width:100%;border-collapse:collapse;background:#fff;border-radius:10px">${rows}</table>`;
   return `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;background:#f6f3ec;padding:18px;color:#222"><div style="max-width:560px;margin:auto">
-  <h2 style="margin:0 0 4px;color:#930918">${esc2(r.cafe)}: تقرير يوم ${r.key}</h2><p style="margin:0;color:#777;font-size:13px">من 12:00 الصبح إلى 11:59 بالليل بتوقيت عمان</p>
+  <h2 style="margin:0 0 4px;color:#930918">${esc2(r.cafe)}: تقرير يوم ${r.key}</h2><p style="margin:0;color:#777;font-size:13px">من 12:00 الصبح إلى 11:59 بالليل (توقيت المقهى)</p>
   ${box('المبيعات', row('عدد الطلبات', r.n) + row('صافي المبيعات', m(r.net), 1) + row('قبل الخصم', m(r.gross)) + row('الخصومات', m(r.disc)) + row('منها ضريبة', m(r.vat)) + (r.open ? row('طلبات ما خلصت بعد', r.open) : ''))}
   ${box('طرق الدفع', Object.entries(r.pay).map(([k, v]) => row(PAYN[k] || k, m(v))).join('') || row('لا يوجد', '—'))}
   ${box('أنواع الطلب', Object.entries(r.types).map(([k, v]) => row(k, v)).join('') || row('لا يوجد', '—'))}
@@ -249,12 +252,14 @@ async function sendReport(key, force) {
   const r = await buildReport(key);
   const nodemailer = require('nodemailer');
   const tr = nodemailer.createTransport({service: 'gmail', auth: {user: cf.from, pass: String(pass).replace(/\s+/g, '')}});
-  await tr.sendMail({from: `"${r.cafe}" <${cf.from}>`, to: cf.to, subject: `تقرير ${r.cafe} · ${key} · ${omr(r.net)} ر.ع`, html: reportHTML(r)});
+  await tr.sendMail({from: `"${r.cafe}" <${cf.from}>`, to: cf.to, subject: `تقرير ${r.cafe} · ${key} · ${fmt(r.net)} ${CUR}`, html: reportHTML(r)});
   await db.doc('report/mail').set({lastSent: Date.now(), lastDay: key}, {merge: true});
   return {sent: true, net: r.net, n: r.n};
 }
 
-exports.dailyReport = onSchedule({schedule: '0 0 * * *', timeZone: 'Asia/Muscat', region: REGION, retryCount: 1}, async () => {
+/* Runs every hour and sends at midnight in the café's own time zone. */
+exports.dailyReport = onSchedule({schedule: '0 * * * *', timeZone: 'UTC', region: REGION, retryCount: 1}, async () => {
+  await loadZone(); if (new Date(Date.now() + OM).getUTCHours() !== 0) return;
   await sendReport(omDay(Date.now() - 3600e3)); /* the day that just ended */
 });
 
@@ -264,7 +269,7 @@ exports.reportNow = onRequest({region: REGION, cors: true, maxInstances: 2}, asy
     const u = await getAuth().verifyIdToken(tok).catch(() => null);
     const s = u && (await db.doc('staff/' + u.uid).get()).data();
     if (!s || s.role !== 'owner' || s.active !== true) return res.status(403).json({error: 'owner only'});
-    res.json(await sendReport(omDay(Date.now()), true));
+    await loadZone(); res.json(await sendReport(omDay(Date.now()), true));
   } catch (e) { console.error(e); res.status(e.code === 503 ? 503 : 500).json({error: e.code === 503 ? 'not set up' : String(e.message || 'failed').slice(0, 120)}); }
 });
 exports._test.buildReport = buildReport; exports._test.reportHTML = reportHTML; exports._test.omDay = omDay;
