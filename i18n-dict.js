@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "ادفع بالتطبيق مباشرة": "Pay in the app now",
   "ادفع عبر أموال باي": "Pay with Amwal Pay",
   "الشبكة والتحويل والأونلاين تروح إلى": "Card, transfers and online go to",
   "شبكة وتحويل وأونلاين": "card, transfer and online",

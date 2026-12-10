@@ -2,7 +2,7 @@
    Customers: #menu, #track-<id>, #coupon-<code>, #gift-<code>. Staff: root URL login. Anything else: 404. */
 import * as F from './fb.js';
 import {firebaseConfig} from './firebase-config.js';
-import {DICT} from './i18n-dict.js?v=1796868151';
+import {DICT} from './i18n-dict.js?v=1796868781';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,7 +77,8 @@ const ROLES = {owner: 'المالك', manager: 'مدير', cashier: 'كاشير'
 const ROLE_PERMS = {owner: ALLP.map(p => p[0]), manager: ['dashboard', 'orders', 'pos', 'sales', 'purchases', 'finance', 'reports', 'customers', 'products', 'cost', 'coupons', 'gifts'], cashier: ['orders', 'pos', 'sales', 'customers', 'gifts'], barista: ['orders']};
 const STATUS = {new: ['جديد', 'm'], preparing: ['قيد التحضير', 'w'], ready: ['جاهز', 'ok'], delivered: ['تم التسليم', 'g'], cancelled: ['ملغي', 'g']};
 const PAY = {online: 'أونلاين (أموال باي)', atcar: 'عند الاستلام', cash: 'نقدي', card: 'شبكة', bank: 'تحويل بنكي', gift: 'هدية'};
-const CPAY = {cash: 'نقدي عند الاستلام', card: 'شبكة عند الاستلام', bank: 'تحويل بنكي', online: 'دفع أونلاين بالبطاقة'};
+const CPAY = {cash: 'نقدي عند الاستلام', card: 'شبكة عند الاستلام', bank: 'تحويل بنكي', online: 'ادفع بالتطبيق مباشرة'};
+const payLbl = p => p === 'online' ? `<span class="sp">${CPAY.online}<img class="plogos" src="pay-logos.png" alt="Visa · Mastercard · OmanNet · Apple Pay · Google Pay · Maal"></span>` : `<span class="sp">${CPAY[p]}</span>`;
 const PAY_IC = {cash: 'banknote', card: 'credit-card', bank: 'landmark', online: 'smartphone'};
 const custPays = () => { const st = S.settings; const l = [st.payCash !== false && 'cash', st.payCard !== false && 'card', st.payBank && 'bank', st.payOnline && 'online'].filter(Boolean); return l.length ? l : ['cash']; };
 const curPay = () => custPays().includes(ck.cpay) ? ck.cpay : custPays()[0];
@@ -588,7 +589,7 @@ function checkout() {
    ${editing ? '' : `<h3 style="margin-top:6px"><i data-lucide="ticket-percent"></i> كوبون أو كود هدية</h3>
    <div class="row" style="flex-wrap:nowrap"><input class="in" name="code" value="${esc(cartMeta.coupon?.code || cartMeta.gift?.code || '')}" dir="ltr" placeholder="LOCAL10"><button type="button" class="btn" data-act="apply-code">تطبيق</button></div>`}
    ${t.couponBlocked ? `<p class="pill w">الكوبون يتطلب طلباً بقيمة ${omr(cartMeta.coupon.min)} ر.ع أو أكثر</p>` : ''}
-   ${posMode ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع</h3><div class="seg" id="paySeg">${['cash', 'card', 'online'].map(p => `<button type="button" class="${ck.pay === p ? 'on' : ''}" data-pay="${p}">${PAY[p]}</button>`).join('')}</div>` : t.total > 0 ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع <b class="req">*</b></h3><div class="payopts" id="cpaySeg">${custPays().map(p => `<button type="button" class="payopt ${curPay() === p ? 'on' : ''}" data-cpay="${p}"><span class="box">${curPay() === p ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[p]}"></i><span class="sp">${CPAY[p]}</span></button>`).join('')}</div>${curPay() === 'bank' ? bankBox() : ''}` : ''}
+   ${posMode ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع</h3><div class="seg" id="paySeg">${['cash', 'card', 'online'].map(p => `<button type="button" class="${ck.pay === p ? 'on' : ''}" data-pay="${p}">${PAY[p]}</button>`).join('')}</div>` : t.total > 0 ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع <b class="req">*</b></h3><div class="payopts" id="cpaySeg">${custPays().map(p => `<button type="button" class="payopt ${curPay() === p ? 'on' : ''}" data-cpay="${p}"><span class="box">${curPay() === p ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[p]}"></i>${payLbl(p)}</button>`).join('')}</div>${curPay() === 'bank' ? bankBox() : ''}` : ''}
    ${!posMode && LP.on && t.total > 0 && Math.floor(t.total * LP.rate) > 0 ? `<div class="pill ok" style="white-space:normal"><i data-lucide="star"></i> بهذا الطلب تجمع ${Math.floor(t.total * LP.rate)} نقطة ولاء على رقمك</div>` : ''}
    <div class="tot"><div><span>المجموع</span>${money(t.sub)}</div>${t.disc ? `<div class="pill m" style="display:flex"><span>خصم ${esc(cartMeta.coupon.code)}</span><span>-${omr(t.disc)}</span></div>` : ''}${t.gu ? `<div style="color:var(--green-t)"><span>رصيد هدية ${esc(cartMeta.gift.code)}</span><span class="money">-${omr(t.gu)}</span></div>` : ''}
    <div class="g"><span>الإجمالي</span>${money(t.total)}</div><div class="mute small"><span>شامل ضريبة ${esc(S.settings.vat)}%</span></div></div>
@@ -795,7 +796,7 @@ function giftBuy() {
     bindPick(el, pick, () => { amt = pickSum(gItems()); $('#gsum', el).innerHTML = money(amt); });
     const st = S.settings; const hasBank = !!(st.bankHolder || st.bankName || st.bankPhone || st.bankAcct);
     const gp = [hasBank && 'bank', st.payOnline && 'online'].filter(Boolean); let gpay = gp[0] || '';
-    const drawPay = () => { const box = $('#gpay', el); box.innerHTML = gp.length ? `<div class="payopts">${gp.map(k => `<button type="button" class="payopt ${gpay === k ? 'on' : ''}" data-gp="${k}"><span class="box">${gpay === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[k]}"></i><span class="sp">${k === 'bank' ? 'تحويل بنكي' : CPAY.online}</span></button>`).join('')}</div>${gpay === 'bank' ? bankBox() : ''}` : '<p class="pill w" style="white-space:normal">الدفع البنكي أو الأونلاين غير متاح حالياً، تواصل مع المقهى</p>'; icons();
+    const drawPay = () => { const box = $('#gpay', el); box.innerHTML = gp.length ? `<div class="payopts">${gp.map(k => `<button type="button" class="payopt ${gpay === k ? 'on' : ''}" data-gp="${k}"><span class="box">${gpay === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[k]}"></i>${k === 'bank' ? '<span class="sp">تحويل بنكي</span>' : payLbl('online')}</button>`).join('')}</div>${gpay === 'bank' ? bankBox() : ''}` : '<p class="pill w" style="white-space:normal">الدفع البنكي أو الأونلاين غير متاح حالياً، تواصل مع المقهى</p>'; icons();
       const rc = $('#rcpt', box); if (rc) rc.onchange = () => { const fl = rc.files[0]; if (fl) readReceipt(fl, u => { receipt = u; drawPay(); }); }; };
     $('#gpay', el).onclick = e => { const b = e.target.closest('[data-gp]'); if (b) { gpay = b.dataset.gp; drawPay(); } };
     drawPay();
