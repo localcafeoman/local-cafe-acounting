@@ -117,11 +117,53 @@ async function confirm(id, data) {
     if (same(sign(f, c.key), data.secureHashValue) && String(f.responseCode) === '00' && f.merchantReference === o.payRef && Math.abs(+f.amount - want) < 0.0005) txn = {id: f.transactionId, via: 'signed response'};
   }
   if (!txn) return {ok: false, why: 'not paid', o};
-  const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || '')};
+  const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || ''), payTxnInfo: JSON.stringify(txn).slice(0, 1500)};
   const b = db.batch();
   if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, amount: want, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
   b.update(ref, upd); await b.commit();
   return {ok: true, o: {...o, ...upd}};
+}
+
+/* Give the money back through Amwal: void first (same day, before settlement), then refund. Returns {ok, via, msg}. */
+async function refundTxn(c, o) {
+  let t = {}; try { t = JSON.parse(o.payTxnInfo || '{}'); } catch (e) {}
+  const guid = [t.transactionId, t.id, o.payTxn].map(x => String(x || '')).find(x => /^[0-9a-f-]{32,36}$/i.test(x));
+  const idn = [t.idN, t.transactionIdN, t.idn].map(x => String(x || '')).find(x => /^\d+$/.test(x));
+  const tid = String(t.transactionId || t.id || o.payTxn || guid || idn || '');
+  if (!tid) return {ok: false, msg: 'no transaction id'};
+  const msgs = [];
+  for (const kind of ['Void', 'Refund']) {
+    const body = {transactionId: tid, transactionIdentifierValue: idn || guid || tid, transactionIdentifierType: idn ? 1 : 2, requestDateTime: utcStamp(), terminalId: +c.tid || c.tid, merchantId: +c.mid || c.mid, currencyCode: '512', amount: omr(o.payAmount)};
+    body.secureHashValue = sign(body, c.key);
+    try {
+      const r = await fetch(HOSTS[c.env].api + '/Execute/' + kind, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const j = await r.json().catch(() => null);
+      if (j && j.success && String(j.responseCode) === '00') return {ok: true, via: kind, ref: String(j.data?.transactionId || '')};
+      msgs.push(kind + ': ' + ((j && (j.message || (j.errorList || []).join(' '))) || r.status));
+    } catch (e) { msgs.push(kind + ': ' + e.message); }
+  }
+  return {ok: false, msg: msgs.join(' | ').slice(0, 300)};
+}
+
+/* The customer cancels their own order. Allowed only while it is still new (preparing not started).
+   A paid online order is refunded through Amwal; if Amwal refuses, the order is flagged for the staff to refund by hand. */
+async function cancelOrder(id) {
+  const ref = db.doc('orders/' + id);
+  const o = await db.runTransaction(async tx => {
+    const x = (await tx.get(ref)).data();
+    if (!x) throw Object.assign(new Error('order'), {code: 404});
+    if (x.status === 'cancelled') return null;
+    if (x.status !== 'new' || x.source !== 'qr' || x.giftFor) throw Object.assign(new Error('too late'), {code: 409});
+    tx.update(ref, {status: 'cancelled', t_cancelled: Date.now(), cancelBy: 'customer'});
+    return x;
+  });
+  if (!o) return {cancelled: true};
+  if (o.pay === 'online' && o.paid) {
+    let r; try { r = await refundTxn(await config(), o); } catch (e) { r = {ok: false, msg: e.message}; }
+    await ref.update(r.ok ? {refunded: true, refundedAt: Date.now(), refundBy: 'Amwal ' + r.via, refundRef: r.ref || ''} : {refundPending: true, refundError: r.msg || ''});
+    return {cancelled: true, refunded: !!r.ok};
+  }
+  return {cancelled: true};
 }
 
 const backTo = (o, id) => { const base = o && o.payBack && okBack(o.payBack) ? o.payBack.split('#')[0] : ''; return base ? `${base}#${o.giftFor ? 'gift-' + o.giftFor : 'track-' + id}` : ''; };
@@ -130,6 +172,7 @@ exports.amwal = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutS
   try {
     const path = req.path.replace(/\/+$/, '');
     if (path.endsWith('/start') && req.method === 'POST') return await start(req, res);
+    if (path.endsWith('/cancel') && req.method === 'POST') { try { return res.json(await cancelOrder(String(req.body?.id || ''))); } catch (e) { if ([404, 409].includes(e.code)) return res.status(e.code).json({error: e.message}); throw e; } }
     if (path.endsWith('/verify') && req.method === 'POST') { const r = await confirm(String(req.body?.id || ''), req.body?.data); return res.json({paid: r.ok, why: r.why}); }
     if (path.endsWith('/return')) {
       const id = String(req.query.o || ''); const data = {...req.query, ...(typeof req.body === 'object' ? req.body : {})};
