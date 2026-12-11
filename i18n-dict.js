@@ -1,5 +1,15 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'لا': 'No',
+  'تعديل العميل': 'Edit customer',
+  'حذف العميل': 'Delete customer',
+  'تم حذف العميل': 'Customer deleted',
+  'الرجاء إدخال الاسم': 'Please enter the name',
+  'متأكد تبي تحذف': 'Are you sure you want to delete',
+  'ونقاطه': 'and their points',
+  'نقطة)': 'points)',
+  'نعم، احذف': 'Yes, delete',
+  '؟ فواتيره القديمة تبقى في المبيعات، ولو طلب مرة ثانية يرجع يظهر في القائمة': '? Their past invoices stay in sales, and they reappear in the list if they order again',
   'استلام مبلغ': 'Payment received',
   'استلمت المبلغ': 'Payment received',
   'تأكدت من التحويل': 'Transfer confirmed',

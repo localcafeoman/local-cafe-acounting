@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796950053';
+import {DICT} from './i18n-dict.js?v=1796951487';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1617,8 +1617,9 @@ function accStmt(id) {
 /* ---------- customers ---------- */
 function custList() {
   const m = new Map();
-  S.customers.forEach(c => { const k = phoneIntl(c.phone) || c.id; m.set(k, {key: k, name: c.name, phone: c.phone, note: c.note || '', os: []}); });
-  S.orders.filter(valid).forEach(o => { const k = phoneIntl(o.phone); if (k.length < 11) return; if (!m.has(k)) m.set(k, {key: k, name: o.name, phone: o.phone, os: []}); const c = m.get(k); c.os.push(o); if (o.name) c.name = c.name || o.name; });
+  const hid = {}; /* a deleted customer keeps a hidden marker, so their older orders don't bring them back */
+  S.customers.forEach(c => { const k = phoneIntl(c.phone) || c.id; if (c.hidden) { hid[k] = c.hidden; return; } m.set(k, {key: k, id: c.id, name: c.name, phone: c.phone, note: c.note || '', os: []}); });
+  S.orders.filter(valid).forEach(o => { const k = phoneIntl(o.phone); if (k.length < 11 || o.at <= (hid[k] || 0)) return; if (!m.has(k)) m.set(k, {key: k, name: o.name, phone: o.phone, os: []}); const c = m.get(k); c.os.push(o); if (o.name) c.name = c.name || o.name; });
   return [...m.values()].map(c => ({c, s: {n: c.os.length, spent: c.os.reduce((a, o) => a + amt(o), 0), last: c.os.reduce((a, o) => Math.max(a, o.at), 0), car: c.os.length ? c.os[c.os.length - 1].car : null}}));
 }
 
@@ -1627,9 +1628,9 @@ function vCustomers() {
   const all = custList(); const list = all.filter(x => !q || ((x.c.name || '') + x.c.phone).includes(q)).sort((a, b) => b.s.spent - a.s.spent);
   return PH('العملاء', `${all.length} عميل · آخر 35 يوم${LP.on ? ` · ${LP.rate} نقطة لكل ريال` : ''}`, `<button class="btn pri" data-act="cust-new"><i data-lucide="user-plus"></i> عميل</button>`) +
   `<div class="row" style="margin-bottom:14px"><input class="in" id="q" placeholder="بحث بالاسم أو الرقم" value="${esc(q)}" style="max-width:360px"></div>
-  ${list.length ? `<div class="clist">${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; const car = s.car ? [s.car.color, s.car.type].filter(Boolean).join(' ') : ''; return `<div class="card ccard"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc((c.name || '?')[0])}</span><div class="sp" style="min-width:0"><b>${esc(c.name || 'زبون')}</b><div class="small mute" dir="ltr" style="text-align:end">${esc(c.phone || '')}</div></div>${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name || ''} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}</div>
+  ${list.length ? `<div class="clist">${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; const car = s.car ? [s.car.color, s.car.type].filter(Boolean).join(' ') : ''; return `<div class="card ccard"><div class="row" style="flex-wrap:nowrap"><span class="avatar">${esc((c.name || '?')[0])}</span><div class="sp" style="min-width:0"><b>${esc(c.name || 'زبون')}</b><div class="small mute" dir="ltr" style="text-align:end">${esc(c.phone || '')}</div></div>${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name || ''} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}${custBtns(c)}</div>
   <div class="cstats"><span><small>الطلبات</small><b class="num">${s.n}</b></span><span><small>الإنفاق</small><b class="num">${omr(s.spent)}</b></span><span><small>آخر زيارة</small><b>${s.last ? fmtDate(s.last) : '—'}</b></span>${LP.on ? `<span><small>النقاط</small><b class="okc num">${ptsOf(c)}</b></span>` : ''}</div>${car ? `<div class="small mute row" style="gap:6px"><i data-lucide="car" style="width:16px;height:16px"></i>${esc(car)}</div>` : ''}</div>`; }).join('')}</div>` : ''}
-  <div class="card ctable">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th>السيارة</th><th class="n">الطلبات</th><th class="n">الإنفاق</th><th>آخر زيارة</th><th>النقاط</th><th></th></tr></thead><tbody>${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; return `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone)}</td><td>${s.car ? esc([s.car.color, s.car.type].filter(Boolean).join(' ')) : ''}</td><td class="n">${s.n}</td><td class="n">${money(s.spent)}</td><td class="mute">${s.last ? fmtDate(s.last) : ''}</td><td>${LP.on ? `<span class="pill ok">${ptsOf(c)}</span>` : ''}</td><td class="n">${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد عملاء</div>'}</div>`;
+  <div class="card ctable">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th>السيارة</th><th class="n">الطلبات</th><th class="n">الإنفاق</th><th>آخر زيارة</th><th>النقاط</th><th></th></tr></thead><tbody>${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; return `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone)}</td><td>${s.car ? esc([s.car.color, s.car.type].filter(Boolean).join(' ')) : ''}</td><td class="n">${s.n}</td><td class="n">${money(s.spent)}</td><td class="mute">${s.last ? fmtDate(s.last) : ''}</td><td>${LP.on ? `<span class="pill ok">${ptsOf(c)}</span>` : ''}</td><td class="n">${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}${custBtns(c)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد عملاء</div>'}</div>`;
 }
 /* ---------- loyalty points ---------- */
 async function earnPoints(o) {
@@ -1639,7 +1640,7 @@ async function earnPoints(o) {
     b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
 }
 function vLoyalty() {
-  const cs = S.customers.filter(c => (c.points || 0) > 0 || c.earned).sort((a, b) => (b.points || 0) - (a.points || 0));
+  const cs = S.customers.filter(c => !c.hidden && ((c.points || 0) > 0 || c.earned)).sort((a, b) => (b.points || 0) - (a.points || 0));
   const out = cs.reduce((a, c) => a + (c.points || 0), 0); const val = LP.redeemPts ? out / LP.redeemPts * LP.redeemVal : 0;
   return PH('نقاط الولاء', 'الزبون يكسب نقاط مع كل طلب يتسلّمه، ويستبدلها بخصم', `<button class="btn pri" data-act="pts-adj"><i data-lucide="plus"></i> إضافة نقاط</button>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="star"></i> نقاط عند الزبائن</span><span class="v">${out}</span><span class="small" style="color:#dbeaf6">قيمتها ${omr(val)} ${cur()}</span></div><div class="card kpi"><span class="l"><i data-lucide="users"></i> أعضاء البرنامج</span><span class="v">${cs.length}</span></div><div class="card kpi"><span class="l"><i data-lucide="${LP.on ? 'toggle-right' : 'toggle-left'}"></i> البرنامج</span><span class="v" style="font-size:20px">${LP.on ? 'مفعّل' : 'موقوف'}</span></div></div>
@@ -1685,9 +1686,25 @@ function ptsLog(id) {
   const c = S.customers.find(x => x.id === id); const rows = S.plog.filter(l => l.cust === id).sort((a, b) => b.at - a.at);
   sheet(`${sh('سجل نقاط ' + esc(c?.name || ''))}<div class="sec">${rows.length ? `<div class="scroll"><table class="tbl"><thead><tr><th>التاريخ</th><th>البيان</th><th class="n">النقاط</th></tr></thead><tbody>${rows.map(l => `<tr><td class="small">${fmtDate(l.at)}</td><td class="small">${esc(l.note || '')}${l.by ? ` <span class="mute">· ${esc(l.by)}</span>` : ''}</td><td class="n" dir="ltr" style="color:${l.pts < 0 ? 'var(--maroon-t)' : 'var(--ok)'}"><b>${l.pts > 0 ? '+' : ''}${l.pts}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد سجل</div>'}</div>`);
 }
-function custForm() {
-  sheet(`${sh('عميل جديد')}<form id="cf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" required></label><label class="f">رقم الواتساب<input class="in" name="phone" dir="ltr" inputmode="tel"></label><label class="f">ملاحظة<input class="in" name="note"></label><button class="btn pri block">حفظ</button></form>`, el => {
-    $('#cf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim()) return; put('customers', phoneIntl(d.phone) || uid(), {name: d.name.trim(), phone: d.phone.trim(), note: d.note.trim(), created: Date.now()}); closeSheet(); };
+const custBtns = c => `<span class="row" style="gap:4px;flex-wrap:nowrap;display:inline-flex"><button class="btn sm icon" data-act="cust-edit" data-id="${esc(c.key)}" aria-label="تعديل"><i data-lucide="pencil"></i></button><button class="btn sm icon" data-act="cust-del" data-id="${esc(c.key)}" aria-label="حذف"><i data-lucide="trash-2"></i></button></span>`;
+const custOf = k => custList().find(x => x.c.key === k)?.c;
+function custForm(k) {
+  const c = k ? custOf(k) : null; if (k && !c) return;
+  sheet(`${sh(c ? 'تعديل العميل' : 'عميل جديد')}<form id="cf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" required value="${esc(c?.name || '')}"></label><label class="f">رقم الواتساب<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(c?.phone || '')}"></label><label class="f">ملاحظة<input class="in" name="note" value="${esc(c?.note || '')}"></label><button class="btn pri block">حفظ</button></form>`, el => {
+    $('#cf', el).onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim()) return toast('الرجاء إدخال الاسم');
+      const nk = phoneIntl(d.phone).length >= 11 ? phoneIntl(d.phone) : (c ? (c.id || c.key) : uid()); const data = {name: d.name.trim(), phone: d.phone.trim(), note: d.note.trim(), hidden: 0};
+      if (!c) { put('customers', nk, {...data, created: Date.now()}); closeSheet(); return; }
+      const old = c.id || c.key;
+      if (nk === old) { put('customers', old, data); closeSheet(); toast('تم الحفظ'); return; }
+      /* new number: move the customer (and their points) to the new number, and hide the old one */
+      try { const prev = S.customers.find(x => x.id === old) || {}; const {id: _i, ...keep} = prev; const b = F.writeBatch(db); b.set(F.doc(db, 'customers', nk), {...keep, ...data, created: prev.created || Date.now()}, {merge: true}); b.set(F.doc(db, 'customers', old), {name: '', note: '', points: 0, hidden: Date.now()}, {merge: true}); await b.commit(); audit('تعديل', 'عميل ' + (c.phone || old) + ' ← ' + d.phone.trim()); closeSheet(); toast('تم الحفظ'); } catch (er) { fail(er); }
+    };
+  });
+}
+function custDel(k) {
+  const c = custOf(k); if (!c) return; const pts = (S.customers.find(x => x.id === k) || {}).points || 0;
+  sheet(`${sh('حذف العميل')}<div class="sec"><p style="margin:0">متأكد تبي تحذف <b>${esc(c.name || c.phone || 'العميل')}</b>${pts ? ` ونقاطه (<b>${pts}</b> نقطة)` : ''}؟ فواتيره القديمة تبقى في المبيعات، ولو طلب مرة ثانية يرجع يظهر في القائمة.</p><div class="row"><button class="btn sp" data-close>لا</button><button class="btn acc sp" id="cdOk"><i data-lucide="trash-2"></i> نعم، احذف</button></div></div>`, el => {
+    $('#cdOk', el).onclick = async () => { try { await F.setDoc(F.doc(db, 'customers', c.id || k), {name: '', note: '', points: 0, hidden: Date.now()}, {merge: true}); audit('حذف', 'عميل ' + (c.name || '') + ' ' + (c.phone || ''), pts ? pts + ' نقطة' : ''); closeSheet(); toast('تم حذف العميل'); } catch (er) { fail(er); } };
   });
 }
 
@@ -2026,7 +2043,7 @@ document.addEventListener('click', e => {
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
-    'pur-new': () => purForm(), 'cust-new': custForm, 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
+    'pur-new': () => purForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');
