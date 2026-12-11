@@ -74,7 +74,7 @@ async function amountOf(o) {
   return +omr(total);
 }
 
-const okBack = u => { try { const x = new URL(u); return (x.protocol === 'https:' && (x.hostname.endsWith('.github.io') || x.hostname.endsWith('.web.app') || x.hostname.endsWith('.firebaseapp.com'))) || (process.env.FUNCTIONS_EMULATOR === 'true' && /^(127\.0\.0\.1|localhost)$/.test(x.hostname)); } catch (e) { return false; } };
+const okBack = u => { try { const x = new URL(u); return (x.protocol === 'https:' && (x.hostname.endsWith('.github.io') || x.hostname === 'localcafeom.com' || x.hostname === 'www.localcafeom.com' || x.hostname.endsWith('.web.app') || x.hostname.endsWith('.firebaseapp.com'))) || (process.env.FUNCTIONS_EMULATOR === 'true' && /^(127\.0\.0\.1|localhost)$/.test(x.hostname)); } catch (e) { return false; } };
 
 async function start(req, res) {
   const {id, back} = req.body || {};
