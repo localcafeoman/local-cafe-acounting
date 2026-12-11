@@ -210,7 +210,7 @@ async function buildReport(key) {
   const [a, b] = dayRange(key);
   const [os, gs, st] = await Promise.all([db.collection('orders').where('at', '>=', a).where('at', '<', b).get(), db.collection('gifts').where('at', '>=', a).where('at', '<', b).get(), db.doc('settings/main').get()]);
   const orders = os.docs.map(d => d.data()); const cafe = (st.data() || {}).name || 'المقهى';
-  const unpaidOnline = o => o.pay === 'online' && !o.paid && o.source === 'qr';
+  const unpaidOnline = o => o.pay === 'online' && !o.paid; /* customer or cashier: not a sale until Amwal confirms */
   const valid = orders.filter(o => o.status !== 'cancelled' && !o.giftFor && !unpaidOnline(o));
   const r = {cafe, key, n: valid.length, gross: 0, disc: 0, net: 0, vat: 0, giftUse: 0, pay: {}, types: {}, items: {}, cancelled: 0, cancelledV: 0, abandoned: orders.filter(unpaidOnline).length, open: valid.filter(o => ['new', 'preparing', 'ready'].includes(o.status)).length};
   for (const o of valid) {

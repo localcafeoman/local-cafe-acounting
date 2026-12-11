@@ -1,5 +1,10 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'المبلغ أقل من سعر الأصناف بالمنيو': 'Amount is below the menu price of the items',
+  'ما يمكن التفعيل: سعر الأصناف بالمنيو': "Can't activate: menu price of the items",
+  '، والمبلغ': ', amount',
+  'طلب «غير مدفوع» بعد بمبلغ': 'order(s) still unpaid, totalling',
+  'تأكد منها قبل الإقفال': 'Check them before closing',
   'لا': 'No',
   'تعديل العميل': 'Edit customer',
   'حذف العميل': 'Delete customer',

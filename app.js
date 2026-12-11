@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796951487';
+import {DICT} from './i18n-dict.js?v=1796955008';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -39,7 +39,9 @@ function giftLookReady() { return giftLookP ||= new Promise(res => { let first =
 function giftLook() { if (!giftLookP) giftLookReady().then(() => soon()); return giftLookData; }
 function cafeName() { return (typeof S !== 'undefined' && S.settings.name) || 'Local Cafe'; }
 const pad = n => String(n).padStart(2, '0');
-const dayKey = d => { d = new Date(d); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+/* Days follow the café's time zone (Settings), not the phone's: a manager abroad sees the same days as the café. */
+const dayKey = d => new Date(+new Date(d) + tzOff()).toISOString().slice(0, 10);
+const dayStart = k => Date.parse(k + 'T00:00:00Z') - tzOff();
 const today = () => dayKey(Date.now());
 /* ---------- language: Arabic (default) or English. Screens are written in Arabic and translated on the fly. ---------- */
 let LANG = (() => { try { return localStorage.getItem('lc.lang') === 'en' ? 'en' : 'ar'; } catch (e) { return 'ar'; } })();
@@ -789,7 +791,7 @@ async function useGift(o) {
 /* Online payment (Amwal Pay). The café's secure key lives only on the server (Cloud Function):
    the phone asks it for a signed payment box, the customer pays in Amwal's own window,
    and the server checks with Amwal before the order is marked paid. */
-const needPay = o => !o.paid && !o.giftFor && !o.gift && ['cash', 'card', 'bank', 'atcar'].includes(o.pay) && o.total > 0; /* paid at the café, not yet received */
+const needPay = o => !o.paid && !o.giftFor && ['cash', 'card', 'bank', 'atcar'].includes(o.pay) && o.total > 0; /* paid at the café, not yet received */
 const waitPay = o => o.pay === 'online' && !o.paid && !o.giftFor; /* waiting for Amwal Pay (customer or cashier) */
 /* Rating after pickup: 1 to 5 stars and a short comment. Only the owner reads them. */
 const rated = () => { try { return JSON.parse(localStorage.getItem('lc.rated') || '{}'); } catch (e) { return {}; } };
@@ -1169,6 +1171,8 @@ function renderLogin() {
 function logout() { F.signOut(auth).finally(() => { location.hash = ''; render(); }); }
 
 const activeCount = () => S.orders.filter(o => !o.giftFor && !waitPay(o) && ['new', 'preparing', 'ready'].includes(o.status)).length;
+/* A gift bought by a customer must cost at least the menu price of its items (the phone works out the amount, so check it here). */
+const giftShort = (g, total) => { if (!g?.items?.length || !S.products.length) return 0; let v = 0; for (const i of g.items) { const p = S.products.find(x => x.id === i.pid); if (!p) return 0; v += (+p.price || 0) * (+i.qty || 0); } v = Math.round(v * 1000) / 1000; return v - (+total || 0) > 0.0015 ? v : 0; };
 const pendingGifts = () => S.orders.filter(o => o.giftFor && !o.paid && o.status === 'new');
 function renderStaff(r) {
   if (r !== 'more' && r !== 'pos' && !can(ROUTE_PERM[r] || r)) { const f = me.perms.find(p => p !== 'pos'); return f && f !== r ? go(f) : renderDenied(); }
@@ -1190,7 +1194,7 @@ const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? 
 function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
-const inRange = (t, days) => { const s = new Date(); s.setHours(0, 0, 0, 0); s.setDate(s.getDate() - (days - 1)); return t >= s.getTime(); };
+const inRange = (t, days) => t >= dayStart(today()) - (days - 1) * 864e5;
 const valid = o => o.status !== 'cancelled' && !o.giftFor && !waitPay(o); /* an online order that was never paid is not a sale */ /* gift card purchases sit in Gifts; the sale is counted when the gift is redeemed */
 const amt = o => o.total + (o.giftUse || 0);
 function stats(days) {
@@ -1227,8 +1231,8 @@ function vDashboard() {
 function drawChart() {
   const box = $('#chart'); if (!box) return;
   let pts;
-  if (period === 1) { const h = Array(24).fill(0); S.orders.filter(o => valid(o) && dayKey(o.at) === today()).forEach(o => h[new Date(o.at).getHours()] += amt(o)); pts = h.slice(6, 24).map((v, i) => [String(i + 6), v]); }
-  else { pts = []; for (let d = period - 1; d >= 0; d--) { const x = new Date(); x.setDate(x.getDate() - d); const k = dayKey(x); pts.push([period > 7 ? String(x.getDate()) : x.toLocaleDateString(LOC(), {weekday: 'short'}), S.orders.filter(o => valid(o) && dayKey(o.at) === k).reduce((a, o) => a + amt(o), 0)]); } }
+  if (period === 1) { const h = Array(24).fill(0); S.orders.filter(o => valid(o) && dayKey(o.at) === today()).forEach(o => h[new Date(o.at + tzOff()).getUTCHours()] += amt(o)); pts = h.slice(6, 24).map((v, i) => [String(i + 6), v]); }
+  else { pts = []; for (let d = period - 1; d >= 0; d--) { const k = daysAgo(d); const x = new Date(k + 'T12:00:00Z'); pts.push([period > 7 ? String(x.getUTCDate()) : x.toLocaleDateString(LOC(), {weekday: 'short', timeZone: 'UTC'}), S.orders.filter(o => valid(o) && dayKey(o.at) === k).reduce((a, o) => a + amt(o), 0)]); } }
   const draw = () => {
     const W = box.clientWidth, H = box.clientHeight; if (!W) return;
     const max = Math.max(...pts.map(p => p[1]), 1); const nice = Math.ceil(max / 10) * 10 || 10;
@@ -1267,7 +1271,10 @@ function invForm(id) {
       f.onclick = e => { const b = e.target.closest('[data-lq]'); if (!b) return; const l = lines[+b.dataset.lq]; l.qty += +b.dataset.d; if (l.qty <= 0) lines.splice(+b.dataset.lq, 1); redraw(); };
       f.onchange = e => { if (e.target.dataset.lp != null) { lines[+e.target.dataset.lp].price = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.name === 'disc') { disc = Math.max(0, +e.target.value || 0); redraw(); } else if (e.target.id === 'invAdd' && e.target.value) { const p = S.products.find(x => x.id === e.target.value); const sel = defSel(p); const key = p.id + '|' + JSON.stringify(sel); const l = lines.find(x => (x.pid + '|' + JSON.stringify(x.sel || {})) === key); if (l) l.qty++; else lines.push({pid: p.id, name: p.name, opts: optLabel(sel), sel: strip(sel), price: +priceWith(p, sel).toFixed(3), cost: p.cost || 0, qty: 1}); redraw(); } };
       f.onsubmit = async e => { e.preventDefault(); if (!lines.length) return toast('الفاتورة لازم فيها صنف واحد على الأقل'); const k = keep(); const t = calc();
-        try { await F.updateDoc(F.doc(db, 'orders', id), {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}); audit('تعديل', 'فاتورة #' + o.no, omr(o.total) + ' ← ' + omr(t.total)); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
+        try { const up = {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}; const back = o.gift && o.giftDone ? r3((o.giftUse || 0) - t.giftUse) : 0;
+          /* the order now takes less from the gift card: give the difference back to the card */
+          if (back > 0) await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); if (g.exists()) tx.update(gRef, {balance: r3((+g.data().balance || 0) + back)}); tx.update(F.doc(db, 'orders', id), up); });
+          else await F.updateDoc(F.doc(db, 'orders', id), up); audit('تعديل', 'فاتورة #' + o.no, omr(o.total) + ' ← ' + omr(t.total)); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
     };
     bind();
   });
@@ -1351,13 +1358,13 @@ let salesDay = today();
 /* Orders between two days (inclusive). The last 35 days are live; older ranges are fetched once. */
 const RECENT = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 35); return d.getTime(); };
 function rangeOrders(from, to) {
-  const a = from ? new Date(from + 'T00:00').getTime() : 0, b = new Date((to || today()) + 'T00:00').getTime() + 864e5;
+  const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5;
   if (a >= RECENT()) return S.orders.filter(o => o.at >= a && o.at < b);
   const k = a + '|' + b; if (!(k in S.rangeCache)) { S.rangeCache[k] = null; F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', b))).then(sn => { S.rangeCache[k] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(e => { delete S.rangeCache[k]; fail(e); }); }
   return S.rangeCache[k];
 }
 const monthStart = () => today().slice(0, 8) + '01';
-const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return dayKey(d.getTime()); };
+const daysAgo = n => dayKey(Date.now() - n * 864e5);
 const inv = {preset: '30', from: daysAgo(29), to: today(), q: '', page: 1};
 const RANGES = [['today', 'اليوم', () => [today(), today()]], ['7', '7 أيام', () => [daysAgo(6), today()]], ['month', 'هذا الشهر', () => [monthStart(), today()]], ['30', '30 يوم', () => [daysAgo(29), today()]], ['all', 'الكل', () => ['', today()]]];
 const rangeBar = (st, id) => `<div class="row rbar" id="${id}" style="gap:8px;margin-bottom:14px"><div class="seg">${RANGES.map(([k, n]) => `<button type="button" class="${st.preset === k ? 'on' : ''}" data-rk="${k}">${n}</button>`).join('')}</div><label class="row" style="gap:6px"><span class="small mute">من</span><input type="date" class="in" data-rf="from" value="${st.from}" max="${today()}" style="width:auto"></label><label class="row" style="gap:6px"><span class="small mute">إلى</span><input type="date" class="in" data-rf="to" value="${st.to}" max="${today()}" style="width:auto"></label></div>`;
@@ -1367,7 +1374,7 @@ function bindRange(id, st) { const bar = $('#' + id); if (!bar) return;
 function dayOrders(day) {
   const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
   if (new Date(day + 'T12:00') >= since) return S.orders.filter(o => dayKey(o.at) === day);
-  if (!(day in S.dayCache)) { S.dayCache[day] = null; const a = new Date(day + 'T00:00').getTime(); F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', a + 864e5))).then(sn => { S.dayCache[day] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(fail); }
+  if (!(day in S.dayCache)) { S.dayCache[day] = null; const a = dayStart(day); F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', a + 864e5))).then(sn => { S.dayCache[day] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(fail); }
   return S.dayCache[day] || [];
 }
 function vSales() {
@@ -1390,23 +1397,25 @@ function vSales() {
 }
 function closeDay() {
   const all = dayOrders(salesDay); const v = all.filter(valid); const by = k => v.filter(o => o.pay === k).reduce((a, o) => a + o.total, 0);
-  const gb = all.filter(o => o.giftFor && o.paid && o.status !== 'cancelled').reduce((a, o) => a + o.total, 0);
+  const gbo = all.filter(o => o.giftFor && o.paid && o.status !== 'cancelled'); const gb = gbo.reduce((a, o) => a + o.total, 0);
+  const gbCash = gbo.filter(o => o.pay === 'cash' || o.pay === 'atcar').reduce((a, o) => a + o.total, 0), gbBank = r3(gb - gbCash); /* gift cards paid by transfer or online go to the bank, not the drawer */
+  const unp = v.filter(needPay);
   const c = {date: salesDay, by: me.name, at: Date.now(), count: v.length, cash: by('cash'), card: by('card'), bank: by('bank'), online: by('online'), atcar: by('atcar'), gift: v.reduce((a, o) => a + (o.giftUse || 0), 0), giftCards: gb, total: v.reduce((a, o) => a + amt(o), 0)};
-  sheet(`${sh('إقفال يوم ' + esc(salesDay))}<div class="sec"><label class="f">اليوم<input type="date" class="in" id="closeDayD" value="${salesDay}" max="${today()}"></label>${S.closes.find(x => x.date === salesDay) ? '<div class="pill w" style="white-space:normal"><i data-lucide="lock"></i> هذا اليوم مُقفل من قبل، الإقفال من جديد يحدّث الأرقام</div>' : ''}<div class="tot"><div><span>عدد الطلبات</span><b>${c.count}</b></div><div><span>نقدي (يجب أن يكون في الدرج)</span>${money(c.cash)}</div><div><span>شبكة</span>${money(c.card)}</div>${c.bank ? `<div><span>تحويل بنكي</span>${money(c.bank)}</div>` : ''}<div><span>أونلاين</span>${money(c.online)}</div><div><span>عند الاستلام</span>${money(c.atcar)}</div><div><span>مدفوع بالهدايا</span>${money(c.gift)}</div><div class="g"><span>الإجمالي</span>${money(c.total)}</div>${c.giftCards ? `<div><span>+ مبالغ بطاقات هدايا مستلمة (في قسم الهدايا)</span>${money(c.giftCards)}</div>` : ''}</div>
+  sheet(`${sh('إقفال يوم ' + esc(salesDay))}<div class="sec"><label class="f">اليوم<input type="date" class="in" id="closeDayD" value="${salesDay}" max="${today()}"></label>${S.closes.find(x => x.date === salesDay) ? '<div class="pill w" style="white-space:normal"><i data-lucide="lock"></i> هذا اليوم مُقفل من قبل، الإقفال من جديد يحدّث الأرقام</div>' : ''}<div class="tot"><div><span>عدد الطلبات</span><b>${c.count}</b></div><div><span>نقدي (يجب أن يكون في الدرج)</span>${money(c.cash)}</div><div><span>شبكة</span>${money(c.card)}</div>${c.bank ? `<div><span>تحويل بنكي</span>${money(c.bank)}</div>` : ''}<div><span>أونلاين</span>${money(c.online)}</div><div><span>عند الاستلام</span>${money(c.atcar)}</div><div><span>مدفوع بالهدايا</span>${money(c.gift)}</div><div class="g"><span>الإجمالي</span>${money(c.total)}</div>${c.giftCards ? `<div><span>+ مبالغ بطاقات هدايا مستلمة (في قسم الهدايا)</span>${money(c.giftCards)}</div>` : ''}</div>${unp.length ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> فيه ${unp.length} طلب «غير مدفوع» بعد بمبلغ ${omr(unp.reduce((a, o) => a + o.total, 0))} ${cur()}. تأكد منها قبل الإقفال</div>` : ''}
   <label class="f">النقد الفعلي في الدرج<input class="in" id="cashCount" inputmode="decimal" value="${omr(c.cash)}" dir="ltr"></label>
   ${S.accounts.length ? `<div class="grid2"><label class="f">النقد يروح إلى<select class="in" id="cashAcc">${accOpts('cash')}</select></label><label class="f">الشبكة والتحويل والأونلاين تروح إلى<select class="in" id="bankAcc">${accOpts('bank')}</select></label></div>` : ''}<button class="btn acc block" id="doClose"><i data-lucide="lock"></i> تأكيد الإقفال</button></div>`, el => {
     $('#closeDayD', el).onchange = e => { salesDay = e.target.value || today(); closeDay(); };
     $('#doClose', el).onclick = () => { c.counted = +$('#cashCount', el).value || 0; c.diff = c.counted - c.cash; put('closes', c.date, c);
       const ca = $('#cashAcc', el)?.value, ba = $('#bankAcc', el)?.value, at = Date.now();
-      if (ca && c.counted + c.giftCards) put('txns', 'close-' + c.date + '-cash', {at, acc: ca, amount: +(c.counted + c.giftCards).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (نقدي${c.giftCards ? ' + بطاقات هدايا' : ''})`, by: me.name});
-      if (ba && c.card + c.bank + c.online) put('txns', 'close-' + c.date + '-bank', {at, acc: ba, amount: +(c.card + c.bank + c.online).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (شبكة وتحويل وأونلاين)`, by: me.name}); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
+      if (ca && c.counted + gbCash) put('txns', 'close-' + c.date + '-cash', {at, acc: ca, amount: +(c.counted + gbCash).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (نقدي${gbCash ? ' + بطاقات هدايا' : ''})`, by: me.name});
+      if (ba && c.card + c.bank + c.online + gbBank) put('txns', 'close-' + c.date + '-bank', {at, acc: ba, amount: +(c.card + c.bank + c.online + gbBank).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (شبكة وتحويل وأونلاين${gbBank ? ' + بطاقات هدايا' : ''})`, by: me.name}); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
   });
 }
 /* ---------- reports ---------- */
 const rp = {preset: 'month', from: monthStart(), to: today(), type: 'summary', page: 1};
 const REP = [['summary', 'ملخص المبيعات', 'chart-column'], ['daily', 'المبيعات اليومية', 'calendar-days'], ['items', 'الأصناف', 'coffee'], ['purchases', 'المشتريات', 'package'], ['pl', 'الأرباح والخسائر', 'trending-up'], ['vat', 'الضريبة', 'percent'], ['accounts', 'الخزائن والبنوك', 'landmark'], ['gifts', 'الهدايا', 'gift'], ['points', 'نقاط الولاء', 'star'], ['customers', 'العملاء', 'users'], ['check', 'المطابقة', 'shield-check']];
 const r3 = n => +(+n || 0).toFixed(3); const eq = (a, b) => Math.abs(r3(a) - r3(b)) < 0.0015;
-const inSpan = (at, from, to) => { const a = from ? new Date(from + 'T00:00').getTime() : 0, b = new Date((to || today()) + 'T00:00').getTime() + 864e5; return at >= a && at < b; };
+const inSpan = (at, from, to) => { const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5; return at >= a && at < b; };
 const vatOf = (amount, incl) => incl ? r3(amount - amount / (1 + (S.settings.vat ?? 5) / 100)) : 0;
 let repRows = []; /* the table shown, for CSV */
 const tbl = (head, rows, foot) => { repRows = [head, ...rows.map(r => r.map(c => typeof c === 'object' && c ? c.t : c))].concat(foot ? [foot.map(c => typeof c === 'object' && c ? c.t : c)] : []);
@@ -1451,7 +1460,7 @@ const REPF = {
       `<p class="small mute">طريقة الحساب: المبيعات بدون ضريبة ناقص كل فواتير المشتريات والمصاريف بدون ضريبة في نفس الفترة.${can('cost') ? ` للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف = ${omr(st.cost)} ${cur()}، والربح الإجمالي على الأصناف = ${omr(r3(st.exVat - st.cost))} ${cur()}.` : ''}</p>`; },
   vat(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0));
     return krow([['الضريبة المستحقة', r3(st.vat - pV), 'ضريبة المبيعات ناقص ضريبة المشتريات', 1], ['ضريبة المبيعات', st.vat], ['ضريبة المشتريات', pV]]) + tbl(['البند', 'المبلغ الخاضع', 'الضريبة'], [['المبيعات', st.exVat, st.vat], ['المشتريات', r3(ps.filter(p => p.vat).reduce((a, p) => a + +p.amount, 0) - pV), pV]], ['المستحق', '', r3(st.vat - pV)]); },
-  accounts() { const a0 = rp.from ? new Date(rp.from + 'T00:00').getTime() : 0, b0 = new Date(rp.to + 'T00:00').getTime() + 864e5;
+  accounts() { const a0 = rp.from ? dayStart(rp.from) : 0, b0 = dayStart(rp.to) + 864e5;
     const rows = S.accounts.map(a => { const tx = S.txns.filter(t => t.acc === a.id); const open = r3((+a.opening || 0) + tx.filter(t => t.at < a0).reduce((x, t) => x + t.amount, 0)); const inn = r3(tx.filter(t => t.at >= a0 && t.at < b0 && t.amount > 0).reduce((x, t) => x + t.amount, 0)); const out = r3(tx.filter(t => t.at >= a0 && t.at < b0 && t.amount < 0).reduce((x, t) => x - t.amount, 0)); return [a.name + (a.type === 'bank' ? ' (بنك)' : ' (خزينة)'), open, inn, out, r3(open + inn - out)]; });
     const s = i => r3(rows.reduce((a, r) => a + r[i], 0));
     return rows.length ? tbl(['الحساب', 'رصيد أول الفترة', 'وارد', 'صادر', 'رصيد آخر الفترة'], rows, ['الإجمالي', s(1), s(2), s(3), s(4)]) + (rp.to === today() && eq(s(4), S.accounts.reduce((a, x) => a + accBal(x), 0)) ? '<p class="pill ok"><i data-lucide="check"></i> الأرصدة تطابق قسم الخزائن والبنوك</p>' : '') : '<div class="empty">ما فيه خزائن أو بنوك. أضفها من المالية</div>'; },
@@ -1636,11 +1645,11 @@ function vCustomers() {
 async function earnPoints(o) {
   const k = phoneIntl(o.phone); if (!LP.on || o.giftFor || o.ptsDone || k.length < 11 || o.status === 'cancelled') return;
   const n = Math.floor(amt(o) * LP.rate); if (n <= 0) return;
-  try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {name: o.name || '', phone: o.phone, points: F.increment(n), earned: F.increment(n), last: Date.now()}, {merge: true});
+  try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {...(o.name ? {name: o.name} : {}), phone: o.phone, points: F.increment(n), earned: F.increment(n), last: Date.now()}, {merge: true});
     b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
 }
 function vLoyalty() {
-  const cs = S.customers.filter(c => !c.hidden && ((c.points || 0) > 0 || c.earned)).sort((a, b) => (b.points || 0) - (a.points || 0));
+  const cs = S.customers.filter(c => (c.points || 0) > 0 || (!c.hidden && c.earned)).sort((a, b) => (b.points || 0) - (a.points || 0));
   const out = cs.reduce((a, c) => a + (c.points || 0), 0); const val = LP.redeemPts ? out / LP.redeemPts * LP.redeemVal : 0;
   return PH('نقاط الولاء', 'الزبون يكسب نقاط مع كل طلب يتسلّمه، ويستبدلها بخصم', `<button class="btn pri" data-act="pts-adj"><i data-lucide="plus"></i> إضافة نقاط</button>`) +
   `<div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="star"></i> نقاط عند الزبائن</span><span class="v">${out}</span><span class="small" style="color:#dbeaf6">قيمتها ${omr(val)} ${cur()}</span></div><div class="card kpi"><span class="l"><i data-lucide="users"></i> أعضاء البرنامج</span><span class="v">${cs.length}</span></div><div class="card kpi"><span class="l"><i data-lucide="${LP.on ? 'toggle-right' : 'toggle-left'}"></i> البرنامج</span><span class="v" style="font-size:20px">${LP.on ? 'مفعّل' : 'موقوف'}</span></div></div>
@@ -1810,7 +1819,7 @@ function vGifts() {
   ${(() => { const pg = pendingGifts().sort((a, b) => a.at - b.at); return pg.length ? `<h3 style="margin:4px 0 10px"><i data-lucide="hourglass"></i> بانتظار التفعيل (${pg.length})</h3><div class="board" style="margin-bottom:18px">${pg.map(o => `<article class="card ord new isgift"><div class="row"><span class="no num">#${o.no}</span><span class="pill m"><i data-lucide="gift"></i> هدية</span><span class="sp"></span><span class="pill w">${PAY[o.pay] || o.pay}</span></div><div class="ordtime mute small"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
   <div class="car"><i data-lucide="user"></i><div class="sp"><b>${esc(o.name || '—')}</b><div class="small mute" dir="ltr" style="text-align:end">${esc(o.phone || '')}</div></div><b class="num">${money(o.total)}</b></div>
   <ul>${(S.gifts.find(g => g.code === o.giftFor)?.items || []).map(i => `<li><b>${i.qty}×</b><span>${esc(i.name)}</span></li>`).join('') || `<li>${esc(o.items[0]?.name || '')}</li>`}</ul>
-  <div class="small mute">إلى: <b>${esc(S.gifts.find(g => g.code === o.giftFor)?.to || '')}</b></div>
+  <div class="small mute">إلى: <b>${esc(S.gifts.find(g => g.code === o.giftFor)?.to || '')}</b></div>${(() => { const v = giftShort(S.gifts.find(g => g.code === o.giftFor), o.total); return v ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> المبلغ أقل من سعر الأصناف بالمنيو (${money(v)})</div>` : ''; })()}
   ${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   <div class="ordact"><button class="btn pri" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="check"></i> تأكدت من الدفع، فعّل الهدية</button></div>
   ${isOwner() ? `<div class="ordtools"><button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button></div>` : ''}</article>`).join('')}</div>` : ''; })()}
@@ -1832,7 +1841,7 @@ const au = {preset: '7', from: daysAgo(6), to: today(), q: '', who: '', list: nu
 const AU_PILL = {'حذف': 'del', 'تعديل': 'w', 'إضافة': 'ok', 'تغيير حالة': 'g', 'استرجاع': 'del', 'إلغاء': 'del'};
 function loadAudit(force) {
   const key = au.from + '|' + au.to; if (!force && au.key === key) return; au.key = key; au.list = null;
-  const a = au.from ? new Date(au.from + 'T00:00').getTime() : 0, b = new Date(au.to + 'T00:00').getTime() + 864e5;
+  const a = au.from ? dayStart(au.from) : 0, b = dayStart(au.to) + 864e5;
   F.getDocs(F.query(F.collection(db, 'audit'), F.where('at', '>=', a), F.where('at', '<', b), F.orderBy('at', 'desc'), F.limit(1500)))
     .then(sn => { if (au.key !== key) return; au.list = sn.docs.map(d => ({...d.data(), id: d.id})); render(); })
     .catch(e => { au.list = []; console.warn('audit', e.code); render(); });
@@ -2047,6 +2056,7 @@ document.addEventListener('click', e => {
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');
+      { const g = S.gifts.find(x => x.code === o.giftFor) || await fetchGift(o.giftFor); const v = giftShort(g, o.total); if (v) return toast(`ما يمكن التفعيل: سعر الأصناف بالمنيو ${omr(v)} ${cur()}، والمبلغ ${omr(o.total)} بس`); }
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); audit('تفعيل', 'هدية ' + o.giftFor + ' · طلب #' + o.no, omr(o.total)); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'got-pay': () => { const o = S.orders.find(x => x.id === d.id); if (!o || o.paid) return; put('orders', o.id, {paid: true, paidAt: Date.now(), paidBy: me?.name || ''}, false); audit('استلام مبلغ', 'طلب #' + o.no, PAY[o.pay] + ' · ' + omr(o.total)); toast('تم تسجيل الدفع ✓'); },
     'edit-order': () => editOrder(d.id),
