@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796947136';
+import {DICT} from './i18n-dict.js?v=1796947204';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -456,7 +456,7 @@ try { if ('serviceWorker' in navigator && location.protocol === 'https:' && !loc
 function install() {
   if (deferredPrompt) { deferredPrompt.prompt(); deferredPrompt.userChoice.finally(() => deferredPrompt = null); return; }
   sheet(`${sh('ثبّت التطبيق على جوالك')}
-  <div class="sec"><div class="card pad row" style="gap:14px"><img src="icon-192.png" alt="" style="width:64px;border-radius:16px"><div><b>Local Cafe</b><div class="mute small">يفتح بملء الشاشة مثل أي تطبيق، بدون متجر تطبيقات</div></div></div></div>
+  <div class="sec"><div class="card pad row" style="gap:14px"><img src="icon-192.png" alt="" style="width:64px;border-radius:16px"><div><b>${esc(cafeName())}</b><div class="mute small">يفتح بملء الشاشة مثل أي تطبيق، بدون متجر تطبيقات</div></div></div></div>
   <div class="sec"><h3><i data-lucide="smartphone"></i> آيفون (Safari)</h3><ol style="margin:0;padding-inline-start:22px;line-height:2">
   <li>اضغط زر المشاركة <i data-lucide="share"></i> أسفل الشاشة</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>اضغط «إضافة»</li></ol></div>
   <div class="sec"><h3><i data-lucide="smartphone"></i> أندرويد (Chrome)</h3><ol style="margin:0;padding-inline-start:22px;line-height:2">
@@ -488,7 +488,7 @@ function render() {
   if (staffRoutes.includes(r) && me) return renderStaff(r);
   render404();
 }
-function renderSplash() { APP.html = `<div class="login"><img src="${LOGO()}" alt="Local cafe" style="width:200px;animation:pop .6s"></div>`; }
+function renderSplash() { APP.html = `<div class="login"><img src="${LOGO()}" alt="" style="width:200px;animation:pop .6s"></div>`; }
 async function openCoupon(k) {
   const c = await fetchCoupon(k); if (c) { cartMeta.coupon = c; posMode = false; }
   if (route() !== 'coupon-' + k) return;
@@ -637,7 +637,7 @@ function renderMenu(bannerText) {
    ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
-   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="${LOGO()}" alt="Local Cafe"${posMode ? '' : ' data-act="home" style="cursor:pointer"'}><p>${esc(S.settings.tagline)}</p>
+   <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="${LOGO()}" alt=""${posMode ? '' : ' data-act="home" style="cursor:pointer"'}><p>${esc(S.settings.tagline)}</p>
     <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
@@ -844,7 +844,7 @@ function renderTrack(id) {
   if (!o) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
   const order = ['new', 'preparing', 'ready', 'delivered']; const i = order.indexOf(o.status);
   const st = [['استلمنا طلبك', !o.paid && o.pay === 'bank' ? 'وصل طلبك مع إيصال التحويل، وبنتأكد منه' : !o.paid && CPAY[o.pay] && o.pay !== 'online' ? `وصل طلبك، والدفع ${o.pay === 'card' ? 'شبكة' : 'نقدي'} عند الاستلام` : o.pay === 'atcar' ? 'وصل طلبك، والدفع عند الاستلام' : 'تم الدفع وتأكيد الطلب', 'check'], ['قيد التحضير', 'الباريستا يحضّر طلبك الحين', 'coffee'], [{table: 'في الطريق لطاولتك', delivery: 'في الطريق لعنوانك'}[otypeOf(o)] || 'في الطريق لسيارتك', otypeOf(o) === 'delivery' ? 'المندوب في الطريق لك' : 'جهّز نفسك، بنوصلك خلال لحظات', OTYPE[otypeOf(o)]?.[1] || 'car'], ['تم التسليم', 'بالعافية! نشوفك قريب', 'heart']];
-  APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="${LOGO()}" alt="Local Cafe" style="width:180px;margin:auto"></div></header>
+  APP.html = `<div class="cust" style="padding-bottom:20px"><header class="hero" style="padding-bottom:0"><div class="hero-in" style="padding:10px 0 60px;grid-template-columns:1fr;text-align:center"><img class="hero-logo" src="${LOGO()}" alt="" style="width:180px;margin:auto"></div></header>
   <div class="status"><div class="card pad" style="text-align:center;display:grid;gap:6px"><div class="mute">رقم طلبك</div><div class="bigno num">${o.no}</div>
   ${o.status === 'cancelled' ? `<span class="pill m" style="margin:auto">تم إلغاء الطلب</span>${o.pay === 'online' && o.paid ? `<div class="small mute">${o.refunded ? 'رجع المبلغ لبطاقتك، وقد ياخذ كم يوم لين يظهر في حسابك' : 'بيرجع لك المبلغ من المقهى قريب'}</div>` : ''}` : waitPay(o) ? '<span class="pill w" style="margin:auto;white-space:normal">لم يكتمل الدفع بعد، طلبك يوصل للمقهى بعد الدفع</span>' : `<div>${esc(st[Math.max(0, i)][1])}</div>`}</div>
   ${waitPay(o) && o.status !== 'cancelled' ? `<button class="btn acc block" style="min-height:56px;font-size:17px" data-act="pay-now" data-id="${o.id}"><i data-lucide="credit-card"></i> ادفع الآن ${money(o.total)}</button>` : ''}
@@ -1135,7 +1135,7 @@ let loginMode = 'in';
 function renderLogin() {
   const setup = ready.setup === false;
   const mode = setup ? 'setup' : loginMode;
-  APP.html = `<div class="login">${langBtn('btn sm langfloat')}<form class="card" id="lf" novalidate><img src="${LOGO()}" alt="Local" style="width:150px;margin:auto">
+  APP.html = `<div class="login">${langBtn('btn sm langfloat')}<form class="card" id="lf" novalidate><img src="${LOGO()}" alt="" style="width:150px;margin:auto">
   <div><h2>${mode === 'setup' ? 'إنشاء حساب المالك' : mode === 'reset' ? 'استعادة كلمة المرور' : 'تسجيل الدخول'}</h2><p class="mute" style="margin:6px 0 0">${mode === 'setup' ? 'أول مرة؟ سجّل حساب صاحب الكافيه، وبعدها تضيف الموظفين من داخل التطبيق.' : mode === 'reset' ? 'نرسل لك رابط تغيير كلمة المرور على إيميلك.' : 'أدخل إيميلك وكلمة المرور'}</p></div>
   ${mode === 'setup' ? '<label class="f" style="text-align:start">الاسم<input class="in" name="name" autocomplete="name" required></label>' : ''}
   <label class="f" style="text-align:start">الإيميل<input class="in" name="email" type="email" dir="ltr" autocomplete="username" required></label>
@@ -1176,10 +1176,10 @@ function renderStaff(r) {
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
   const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, more: vMore}[r]();
-  APP.html = `<div class="shell"><aside class="side"><img src="${LOGO()}" alt="Local Cafe"><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}${k === 'gifts' && pendingGifts().length ? `<span class="badge">${pendingGifts().length}</span>` : ''}</a>`).join('')}
+  APP.html = `<div class="shell"><aside class="side"><img src="${LOGO()}" alt=""><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}${k === 'gifts' && pendingGifts().length ? `<span class="badge">${pendingGifts().length}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
-  <div class="main"><div class="mtop"><img src="${LOGO()}" alt="Local"><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}${soundLocked() ? '<button class="btn sm icon" data-act="sound" aria-label="تشغيل الصوت"><i data-lucide="bell-off"></i></button>' : ''}<button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
+  <div class="main"><div class="mtop"><img src="${LOGO()}" alt=""><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}${soundLocked() ? '<button class="btn sm icon" data-act="sound" aria-label="تشغيل الصوت"><i data-lucide="bell-off"></i></button>' : ''}<button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
   <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length + 1},minmax(0,1fr))">${tabs.map(k => { const p = PERMS.find(x => x[0] === k); return `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${p[2]}"></i>${p[1].split(' ')[0]}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`; }).join('')}<a href="javascript:void 0" data-act="drawer" class="${r === 'more' || !tabs.includes(r) ? 'on' : ''}"><i data-lucide="menu"></i>المزيد</a></nav><div class="dscrim" data-act="drawer"></div></div>`;
   $('.shell').classList.toggle('drawer', drawer);
   icons(); afterStaff(r);
