@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796992712';
+import {DICT} from './i18n-dict.js?v=1796993116';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -277,12 +277,17 @@ let me = null; let meUnsub = null;
 F.onAuthStateChanged(auth, user => {
   meUnsub && meUnsub(); meUnsub = null;
   if (!user) { me = null; stopStaff(); ready.auth = true; soon(); return; }
+  /* Start loading at once with the role saved from this person's last sign-in, instead of waiting a round trip
+     (slow from far away) for the staff record. The record below still decides: rules check every read, and a
+     changed or stopped account is corrected or signed out as soon as it arrives. */
+  try { const c = JSON.parse(localStorage.getItem('lc.me') || 'null'); if (!me && c && c.id === user.uid && c.active) { me = {...c, email: user.email}; startStaff(); ready.auth = true; if (!route()) go(firstPage()); else soon(); } } catch (e) {}
   meUnsub = F.onSnapshot(F.doc(db, 'staff', user.uid), d => {
     if (d.metadata.hasPendingWrites) return;
     const prev = me && me.perms.join();
     const x = d.data();
-    if (!x || !x.active) { me = null; stopStaff(); ready.auth = true; if (x && !x.active) { toast('هذا الحساب موقوف'); F.signOut(auth); } else if (!x && ready.setup && !d.metadata.fromCache) { toast('هذا الحساب ما له صلاحية دخول'); F.signOut(auth); } soon(); return; }
+    if (!x || !x.active) { if (!d.metadata.fromCache || x) localStorage.removeItem('lc.me'); if (me && staffRoutes.includes(route())) location.hash = ''; me = null; stopStaff(); ready.auth = true; if (x && !x.active) { toast('هذا الحساب موقوف'); F.signOut(auth); } else if (!x && ready.setup && !d.metadata.fromCache) { toast('هذا الحساب ما له صلاحية دخول'); F.signOut(auth); } soon(); return; }
     me = {...x, id: user.uid, email: user.email};
+    try { localStorage.setItem('lc.me', JSON.stringify({id: user.uid, role: x.role, perms: x.perms || [], active: true, name: x.name || ''})); } catch (e) {}
     if (prev !== me.perms.join()) startStaff();
     ready.auth = true; if (!route()) go(firstPage()); else soon();
   }, () => { ready.auth = true; soon(); });
