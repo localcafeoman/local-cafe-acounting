@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796947446';
+import {DICT} from './i18n-dict.js?v=1796950053';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -752,7 +752,7 @@ async function placeOrder() {
   const t = totals(); const pay = posMode ? ck.pay : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
   const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: posMode || curType() === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: ck.phone.trim(), note: ck.note.trim()});
-  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = !!posMode && pay !== 'online'; if (!posMode && pay === 'bank') o.rcpt = true;
+  o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = false; /* cash, card and bank stay unpaid until staff tap «استلمت المبلغ» or deliver the order */ if (!posMode && pay === 'bank') o.rcpt = true;
   if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
   placing = true;
   if (editing && !posMode) {
@@ -789,6 +789,7 @@ async function useGift(o) {
 /* Online payment (Amwal Pay). The café's secure key lives only on the server (Cloud Function):
    the phone asks it for a signed payment box, the customer pays in Amwal's own window,
    and the server checks with Amwal before the order is marked paid. */
+const needPay = o => !o.paid && !o.giftFor && !o.gift && ['cash', 'card', 'bank', 'atcar'].includes(o.pay) && o.total > 0; /* paid at the café, not yet received */
 const waitPay = o => o.pay === 'online' && !o.paid && !o.giftFor; /* waiting for Amwal Pay (customer or cashier) */
 /* Rating after pickup: 1 to 5 stars and a short comment. Only the owner reads them. */
 const rated = () => { try { return JSON.parse(localStorage.getItem('lc.rated') || '{}'); } catch (e) { return {}; } };
@@ -1339,7 +1340,7 @@ function orderCard(o) {
   ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
-  <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || o.pay === 'gift') && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
+  <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || o.pay === 'gift') && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : needPay(o) ? '<span class="pill" style="font-size:12px;background:#fde8e6;color:#b42318">غير مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${needPay(o) && o.status !== 'cancelled' ? `<button class="btn block" data-act="got-pay" data-id="${o.id}"><i data-lucide="${PAY_IC[o.pay] || 'banknote'}"></i> ${o.pay === 'bank' ? 'تأكدت من التحويل' : 'استلمت المبلغ'} ${money(o.total)}</button>` : ''}${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ${cur()}، فعّل الهدية</button>` : ''}
   ${(next && !(o.giftFor && !o.paid)) || (o.phone && !['delivered', 'cancelled'].includes(o.status)) ? `<div class="ordact">${next && !(o.giftFor && !o.paid) ? `<button class="btn pri" data-st="${o.id}" data-to="${next[0]}"><i data-lucide="${next[2]}"></i> ${next[1]}</button>` : ''}${o.phone && !['delivered', 'cancelled'].includes(o.status) ? `<a class="btn wa" href="${esc(waLink(o.phone, msg))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i> واتساب</a>` : ''}</div>` : ''}
   <div class="ordtools">${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="inv-print" data-id="${o.id}" aria-label="طباعة" title="طباعة"><i data-lucide="printer"></i></button>` : ''}${can('invedit') && !o.giftFor ? `<button class="btn icon ghost" data-act="inv-edit" data-id="${o.id}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button><button class="btn icon ghost" data-act="inv-del" data-id="${o.id}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}${o.giftFor && isOwner() ? `${o.status !== 'cancelled' ? `<button class="btn icon ghost" data-act="gift-edit" data-code="${esc(o.giftFor)}" aria-label="تعديل" title="تعديل"><i data-lucide="pencil"></i></button>` : ''}<button class="btn icon ghost" data-act="gift-del" data-code="${esc(o.giftFor)}" aria-label="حذف" title="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></article>`;
@@ -2015,7 +2016,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; document.querySelectorAll('#paySeg button').forEach(b => b.classList.toggle('on', b === t)); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now()}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now(), ...(d.to === 'delivered' && needPay(o) ? {paid: true, paidAt: Date.now()} : {})}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
   if (d.pur) return purForm(d.pur);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
@@ -2030,6 +2031,7 @@ document.addEventListener('click', e => {
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); audit('تفعيل', 'هدية ' + o.giftFor + ' · طلب #' + o.no, omr(o.total)); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
+    'got-pay': () => { const o = S.orders.find(x => x.id === d.id); if (!o || o.paid) return; put('orders', o.id, {paid: true, paidAt: Date.now(), paidBy: me?.name || ''}, false); audit('استلام مبلغ', 'طلب #' + o.no, PAY[o.pay] + ' · ' + omr(o.total)); toast('تم تسجيل الدفع ✓'); },
     'edit-order': () => editOrder(d.id),
     otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
     'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
