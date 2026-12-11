@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "هذا الحساب ما له صلاحية دخول": "This account has no access",
   "اضغط حفظ الهوية والألوان": "Tap Save identity and colours",
   "الدفع أونلاين (أموال باي) بالريال العماني فقط.": "Online payment (Amwal Pay) is in Omani rials only.",
   "العملة": "Currency",

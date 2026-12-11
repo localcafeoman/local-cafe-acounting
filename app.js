@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796947204';
+import {DICT} from './i18n-dict.js?v=1796947446';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -273,7 +273,7 @@ F.onAuthStateChanged(auth, user => {
     if (d.metadata.hasPendingWrites) return;
     const prev = me && me.perms.join();
     const x = d.data();
-    if (!x || !x.active) { me = null; stopStaff(); ready.auth = true; if (x && !x.active) { toast('هذا الحساب موقوف'); F.signOut(auth); } soon(); return; }
+    if (!x || !x.active) { me = null; stopStaff(); ready.auth = true; if (x && !x.active) { toast('هذا الحساب موقوف'); F.signOut(auth); } else if (!x && ready.setup && !d.metadata.fromCache) { toast('هذا الحساب ما له صلاحية دخول'); F.signOut(auth); } soon(); return; }
     me = {...x, id: user.uid, email: user.email};
     if (prev !== me.perms.join()) startStaff();
     ready.auth = true; if (!route()) go(firstPage()); else soon();
@@ -1323,11 +1323,13 @@ function vOrders() {
 }
 function expected(o) {
   let sub = 0;
-  for (const l of o.items || []) { const p = S.products.find(x => x.id === l.pid); if (!p) return null; const sel = {}; optsFor(p).forEach(k => sel[k] = OPT[k].multi ? [] : OPT[k].def); Object.assign(sel, l.sel || {}); sub += priceWith(p, sel) * l.qty; }
+  for (const l of o.items || []) { const p = S.products.find(x => x.id === l.pid); if (!p) return S.products.length ? -1 : null; /* unknown item: flag it */ const sel = {}; optsFor(p).forEach(k => sel[k] = OPT[k].multi ? [] : OPT[k].def); Object.assign(sel, l.sel || {}); sub += priceWith(p, sel) * l.qty; }
   return sub;
 }
 function orderCard(o) {
-  const ex = o.source === 'qr' ? expected(o) : null; const bad = ex != null && Math.abs(ex - o.sub) > 0.01;
+  const ex = o.source === 'qr' && !o.giftFor ? expected(o) : null;
+  /* A customer's phone works out the prices; check them here: item prices, and total = items − discount − gift. */
+  const bad = o.source === 'qr' && !o.giftFor && ((ex != null && Math.abs(ex - o.sub) > 0.01) || Math.abs((+o.sub || 0) - (+o.disc || 0) - (+o.giftUse || 0) - (+o.total || 0)) > 0.01 || ((+o.disc || 0) > 0.0005 && !o.coupon));
   const col = (CAR_COLORS.find(c => c[0] === o.car?.color) || [, 'transparent'])[1];
   const next = {new: ['preparing', 'ابدأ التحضير', 'coffee'], preparing: ['ready', 'جاهز، في الطريق', 'car'], ready: ['delivered', 'تم التسليم', 'check']}[o.status];
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
