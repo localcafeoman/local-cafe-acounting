@@ -7,7 +7,7 @@ OUT=${1:?give an output folder}
 [ -e "$OUT" ] && { echo "$OUT already exists"; exit 1; }
 mkdir -p "$OUT"
 cd "$SRC"
-git ls-files | grep -v -e '^menu/' -e '^template/' -e '^make-template.sh$' -e '^DEPLOY-PAYMENT.md$' -e '^\.firebaserc$' | while read -r f; do mkdir -p "$OUT/$(dirname "$f")"; cp "$f" "$OUT/$f"; done
+git ls-files | grep -v -e '^menu/' -e '^template/' -e '^make-template.sh$' -e '^DEPLOY-PAYMENT.md$' -e '^\.firebaserc$' -e '^CNAME$' -e '^HANDOVER.md$' | while read -r f; do mkdir -p "$OUT/$(dirname "$f")"; cp "$f" "$OUT/$f"; done
 cp template/SETUP.md "$OUT/SETUP.md"; cp template/setup-cafe.sh "$OUT/setup-cafe.sh"; chmod +x "$OUT/setup-cafe.sh" "$OUT/bump.sh"
 cp template/logo.png "$OUT/logo-green.png"; cp template/logo-light.png "$OUT/logo-cream.png"; cp template/logo-light.png "$OUT/logo-white.png"
 cp template/icon-192.png "$OUT/icon-192.png"; cp template/icon-512.png "$OUT/icon-512.png"
