@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1796955008';
+import {DICT} from './i18n-dict.js?v=1796992712';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -161,7 +161,13 @@ const put = (col, id, data, log = true) => { if (log) audit(known(col, id) || co
 const remove = (col, id) => { audit('حذف', descOf(col, id)); return F.deleteDoc(F.doc(db, col, id)).catch(fail); };
 const strip = o => JSON.parse(JSON.stringify(o));
 /* Skip a re-render when the page would come out the same: keeps photos and scroll still. */
-let lastH = ''; const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; a.innerHTML = h; }};
+let lastH = '';
+/* Re-drawing the page re-creates every picture, and big photos (logo, background, menu photos) blink while they
+   decode again, most on slower connections. Keep the already-shown picture when the new page has the same one. */
+const keepImgs = (a, fn) => { const old = {}; a.querySelectorAll('img[src]').forEach(i => (old[i.getAttribute('src')] ||= []).push(i)); fn();
+  if (!Object.keys(old).length) return; a.querySelectorAll('img[src]').forEach(n => { const o = old[n.getAttribute('src')]?.shift(); if (!o) return;
+    [...o.attributes].forEach(x => n.hasAttribute(x.name) || o.removeAttribute(x.name)); [...n.attributes].forEach(x => o.getAttribute(x.name) !== x.value && o.setAttribute(x.name, x.value)); n.replaceWith(o); }); };
+const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; keepImgs(a, () => { a.innerHTML = h; }); }};
 let rt = 0; const soon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (a && a.matches('#app input, #app textarea, #app select')) return; render(); }, 60); };
 let retryT = 0; const retry = () => { clearTimeout(retryT); retryT = setTimeout(() => { if (me) startStaff(); }, 2500); };
 const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
@@ -239,7 +245,7 @@ function startStaff() {
   stopStaff(); staffGen++; setTimeout(shrinkPhotos, 4000);
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'pay', 'amwal'), d => { S.amwal = d.data() || {}; soon(); }, () => {}));
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'report', 'mail'), d => { S.rmail = d.data() || {}; soon(); }, () => {}));
-  const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
+  const since = new Date(dayStart(today()) - 35 * 864e5);
   if (['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos', 'reports'].some(can)) unsubs.push(F.onSnapshot(F.query(F.collection(db, 'orders'), F.where('at', '>=', since.getTime())), snap => {
     S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at);
     if (!firstOrders) { const fresh = snap.docChanges().filter(c => !c.doc.metadata.hasPendingWrites && c.doc.data().status === 'new' && ((c.type === 'added' && !waitPay(c.doc.data())) || (c.type === 'modified' && c.doc.data().paidAt > Date.now() - 60000 && c.doc.data().pay === 'online'))); const cx = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().status === 'cancelled' && c.doc.data().cancelBy === 'customer' && c.doc.data().t_cancelled > Date.now() - 60000 && !c.doc.data().refundedAt && !c.doc.data().refundPending); if (cx.length) { staffPing(`الزبون لغى الطلب #${cx[cx.length - 1].doc.data().no}`); }
@@ -606,7 +612,7 @@ function renderLanding() {
   const soc = SOC.filter(x => String(st[x[0]] || '').trim());
   if (myList().length) myLoad();
   APP.html = `<div class="land">
-  <header class="lhero ${b.bg ? '' : 'nobg'}"${b.bg ? ` style="background-image:url('${b.bg}')"` : ''}>${langBtn('btn sm langfloat')}
+  <header class="lhero ${b.bg ? '' : 'nobg'}">${b.bg ? `<img class="lbg" src="${b.bg}" alt="">` : ''}${langBtn('btn sm langfloat')}
    ${me ? '<button type="button" class="btn sm lback" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}
    ${!me && myList().length ? `<button type="button" class="lmine" data-act="my-orders" aria-label="طلباتي" title="طلباتي"><i data-lucide="clipboard-list"></i>${myActive() ? `<span class="mybadge num">${myActive()}</span>` : ''}</button>` : ''}
    ${b.logo ? `<div class="lbadge"><img src="${b.logo}" alt=""></div>` : ''}
@@ -1212,7 +1218,9 @@ function vDashboard() {
   const s = stats(period);
   const top = {}; s.os.forEach(o => o.items.forEach(l => { top[l.name] = (top[l.name] || 0) + l.qty; }));
   const topArr = Object.entries(top).sort((a, b) => b[1] - a[1]).slice(0, 6); const tmax = topArr[0]?.[1] || 1;
-  if (can('settings')) { const cnt = {}; S.orders.filter(valid).forEach(o => o.items.forEach(l => cnt[l.pid] = (cnt[l.pid] || 0) + l.qty)); const best = Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0]); if (best.length >= 3 && best.join() !== (S.settings.best || []).join()) put('settings', 'main', {best}, false); }
+  if (can('settings')) { const cnt = {}; S.orders.filter(valid).forEach(o => o.items.forEach(l => cnt[l.pid] = (cnt[l.pid] || 0) + l.qty)); const best = Object.entries(cnt).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 6).map(x => x[0]);
+    /* at most every 6 hours: two staff screens (e.g. one abroad) could otherwise keep overwriting each other, and every write re-draws every open screen (the flicker) */
+    if (best.length >= 3 && best.join() !== (S.settings.best || []).join() && Date.now() - (S.settings.bestAt || 0) > 6 * 3600e3) put('settings', 'main', {best, bestAt: Date.now()}, false); }
   const pay = {}; s.os.forEach(o => { pay[o.pay] = (pay[o.pay] || 0) + o.total; if (o.giftUse) pay.gift = (pay.gift || 0) + o.giftUse; });
   const payTot = Object.values(pay).reduce((a, b) => a + b, 0) || 1;
   const qrShare = s.cnt ? Math.round(s.os.filter(o => o.source === 'qr').length / s.cnt * 100) : 0;
@@ -1356,7 +1364,7 @@ function orderCard(o) {
 /* ---------- sales & daily close ---------- */
 let salesDay = today();
 /* Orders between two days (inclusive). The last 35 days are live; older ranges are fetched once. */
-const RECENT = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 35); return d.getTime(); };
+const RECENT = () => dayStart(today()) - 35 * 864e5;
 function rangeOrders(from, to) {
   const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5;
   if (a >= RECENT()) return S.orders.filter(o => o.at >= a && o.at < b);
@@ -1372,7 +1380,7 @@ function bindRange(id, st) { const bar = $('#' + id); if (!bar) return;
   bar.onclick = e => { const b = e.target.closest('[data-rk]'); if (!b) return; const [f, t] = RANGES.find(x => x[0] === b.dataset.rk)[2](); Object.assign(st, {preset: b.dataset.rk, from: f, to: t, page: 1}); render(); };
   bar.onchange = e => { const k = e.target.dataset.rf; if (!k) return; st[k] = e.target.value || (k === 'to' ? today() : ''); st.preset = ''; st.page = 1; render(); }; }
 function dayOrders(day) {
-  const since = new Date(); since.setHours(0, 0, 0, 0); since.setDate(since.getDate() - 35);
+  const since = new Date(dayStart(today()) - 35 * 864e5);
   if (new Date(day + 'T12:00') >= since) return S.orders.filter(o => dayKey(o.at) === day);
   if (!(day in S.dayCache)) { S.dayCache[day] = null; const a = dayStart(day); F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', a + 864e5))).then(sn => { S.dayCache[day] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(fail); }
   return S.dayCache[day] || [];
@@ -2101,7 +2109,8 @@ async function checkUpdate() {
 }
 function reloadWhenIdle() {
   const busy = () => document.activeElement?.matches('input, textarea, select') || $('#layer .sheet') || document.body.classList.contains('printing');
-  if (!busy()) return location.reload();
+  /* reload at most once every 5 minutes: if the web host still hands out the old page for a while, the screen would otherwise keep reloading */
+  if (!busy()) { const k = 'lc.reloadAt', last = +sessionStorage.getItem(k) || 0; if (Date.now() - last < 300000) { newV = false; return; } sessionStorage.setItem(k, Date.now()); return location.reload(); }
   setTimeout(reloadWhenIdle, 5000);
 }
 setInterval(checkUpdate, 60000);
