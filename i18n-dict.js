@@ -1,5 +1,10 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'طريقة العرض': 'View',
+  'عرض شبكي': 'Grid view',
+  'عرض قائمة': 'List view',
+  'قائمة': 'List',
+  'شبكة': 'Grid',
   'المبلغ أقل من سعر الأصناف بالمنيو': 'Amount is below the menu price of the items',
   'ما يمكن التفعيل: سعر الأصناف بالمنيو': "Can't activate: menu price of the items",
   '، والمبلغ': ', amount',

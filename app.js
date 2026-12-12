@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797026738';
+import {DICT} from './i18n-dict.js?v=1797093557';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -639,6 +639,9 @@ function landPick(k) {
   if (k === 'gift') setTimeout(giftBuy, 60);
 }
 
+/* List or grid of menu items: the customer's and the cashier's choice are kept apart on the device. */
+const viewKey = () => posMode ? 'lc.view.pos' : 'lc.view.menu';
+const menuView = () => { try { return localStorage.getItem(viewKey()) === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } };
 function renderMenu(bannerText) {
   document.title = S.settings.name || 'Local Cafe';
   if (!posMode && !editing && !otAsked && oTypes().length > 1 && !$('#layer .sheet')) { otAsked = true; setTimeout(() => pickType(), 400); }
@@ -654,8 +657,8 @@ function renderMenu(bannerText) {
     <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
-  <nav class="cats"><div class="cats-in">${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
-  <main class="menu-wrap">
+  <nav class="cats"><div class="cats-in"><span class="vseg" role="group" aria-label="طريقة العرض"><button type="button" class="${menuView() === 'list' ? 'on' : ''}" data-act="view" data-v="list" aria-label="عرض قائمة" title="قائمة"><i data-lucide="list"></i></button><button type="button" class="${menuView() === 'grid' ? 'on' : ''}" data-act="view" data-v="grid" aria-label="عرض شبكي" title="شبكة"><i data-lucide="grid"></i></button></span>${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
+  <main class="menu-wrap ${menuView() === 'grid' ? 'gv' : ''}">
    ${!posMode ? `<button class="giftpromo" data-act="gift-buy"><span class="gp-ic"><i data-lucide="gift"></i></span><span class="sp"><b>أهدِ صديقك قهوة</b><small>يوصله رابط هدية على الواتساب ويطلب فيه اللي يبي</small></span><i data-lucide="chevron-left"></i></button>` : ''}
    ${best.length ? `<section class="best"><div class="sec-h"><h2>الأكثر طلباً</h2><span class="sp"></span><button class="btn sm icon" data-scroll="1" aria-label="السابق"><i data-lucide="chevron-right"></i></button><button class="btn sm icon" data-scroll="-1" aria-label="التالي"><i data-lucide="chevron-left"></i></button></div>
    <div class="rail" id="rail">${best.map((p, i) => `<article class="bcard ${isOut(p) ? 'item out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><span class="rank">${i + 1}</span><div class="bart">${artSVG(p, true)}</div><h3>${esc(p.name)}</h3><div class="row"><span class="price">${isOut(p) ? '<span class="pill m">نفد اليوم</span>' : money(p.price)}</span><span class="sp"></span>${isOut(p) ? '' : plusBtn(p)}</div></article>`).join('')}</div></section>` : ''}
@@ -2076,6 +2079,7 @@ document.addEventListener('click', e => {
       { const g = S.gifts.find(x => x.code === o.giftFor) || await fetchGift(o.giftFor); const v = giftShort(g, o.total); if (v) return toast(`ما يمكن التفعيل: سعر الأصناف بالمنيو ${omr(v)} ${cur()}، والمبلغ ${omr(o.total)} بس`); }
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); audit('تفعيل', 'هدية ' + o.giftFor + ' · طلب #' + o.no, omr(o.total)); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
     'got-pay': () => { const o = S.orders.find(x => x.id === d.id); if (!o || o.paid) return; put('orders', o.id, {paid: true, paidAt: Date.now(), paidBy: me?.name || ''}, false); audit('استلام مبلغ', 'طلب #' + o.no, PAY[o.pay] + ' · ' + omr(o.total)); toast('تم تسجيل الدفع ✓'); },
+    view: () => { try { localStorage.setItem(viewKey(), d.v === 'grid' ? 'grid' : 'list'); } catch (e) {} renderMenuKeep(); },
     'edit-order': () => editOrder(d.id),
     otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
     'inv-edit': () => { document.querySelector('.toast.act')?.remove(); invForm(d.id); }, 'inv-del': () => { document.querySelector('.toast.act')?.remove(); invDel(d.id); }, 'inv-print': () => { document.querySelector('.toast.act')?.remove(); printInv(d.id); }, 'toast-x': () => document.querySelector('.toast.act')?.remove(),
