@@ -1,6 +1,8 @@
 #!/bin/sh
 # Builds a clean copy of this app for a new café (no Local Cafe data, keys, photos or logos).
 # Usage: ./make-template.sh /path/to/output   (the folder must not exist yet)
+# The template files (SETUP.md, setup-cafe.sh, placeholder logos) live outside Local's repo: TPL (default /mnt/project-files/local-cafe/template).
+TPL="${TPL:-/mnt/project-files/local-cafe/template}"
 set -e
 SRC=$(cd "$(dirname "$0")" && pwd)
 OUT=${1:?give an output folder}
@@ -8,9 +10,9 @@ OUT=${1:?give an output folder}
 mkdir -p "$OUT"
 cd "$SRC"
 git ls-files | grep -v -e '^menu/' -e '^template/' -e '^make-template.sh$' -e '^DEPLOY-PAYMENT.md$' -e '^\.firebaserc$' -e '^CNAME$' -e '^HANDOVER.md$' | while read -r f; do mkdir -p "$OUT/$(dirname "$f")"; cp "$f" "$OUT/$f"; done
-cp template/SETUP.md "$OUT/SETUP.md"; cp template/setup-cafe.sh "$OUT/setup-cafe.sh"; chmod +x "$OUT/setup-cafe.sh" "$OUT/bump.sh"
-cp template/logo.png "$OUT/logo-green.png"; cp template/logo-light.png "$OUT/logo-cream.png"; cp template/logo-light.png "$OUT/logo-white.png"
-cp template/icon-192.png "$OUT/icon-192.png"; cp template/icon-512.png "$OUT/icon-512.png"
+cp "$TPL"/SETUP.md "$OUT/SETUP.md"; cp "$TPL"/setup-cafe.sh "$OUT/setup-cafe.sh"; chmod +x "$OUT/setup-cafe.sh" "$OUT/bump.sh"
+cp "$TPL"/logo.png "$OUT/logo-green.png"; cp "$TPL"/logo-light.png "$OUT/logo-cream.png"; cp "$TPL"/logo-light.png "$OUT/logo-white.png"
+cp "$TPL"/icon-192.png "$OUT/icon-192.png"; cp "$TPL"/icon-512.png "$OUT/icon-512.png"
 cat > "$OUT/firebase-config.js" <<'EOF'
 // Firebase settings for this café (Firebase console > Project settings > Your apps).
 // They are not secret: security comes from the Firestore rules (firestore.rules).
