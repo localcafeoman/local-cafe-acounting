@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'الصورة':'Photo','بدون صورة':'No photo',
   'طريقة العرض': 'View',
   'عرض شبكي': 'Grid view',
   'عرض قائمة': 'List view',

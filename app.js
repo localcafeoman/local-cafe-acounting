@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797093557';
+import {DICT} from './i18n-dict.js?v=1797127751';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1740,7 +1740,7 @@ function custDel(k) {
 /* ---------- products ---------- */
 function vProducts() {
   return PH('الأصناف والأقسام', can('cost') ? 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح' : 'الأسعار شاملة الضريبة', `<div class="row">${isOwner() && CAFE.sampleMenu ? `<button class="btn" data-act="menu-replace"><i data-lucide="images"></i> المنيو الجديد بالصور</button>` : ''}<button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
-  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td><b>${esc(p.name)}</b>${p.img ? ' <span class="pill g">صورة</span>' : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
+  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصورة</th><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td class="pth">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async" fetchpriority="high">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</td><td><b>${esc(p.name)}</b><div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
 function cropImage(src, done) {

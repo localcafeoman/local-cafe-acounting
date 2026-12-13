@@ -30,8 +30,8 @@ try { var tv = JSON.parse(localStorage.getItem('lc.theme') || '{}'); for (var k 
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1797093557">
-<link rel="modulepreload" href="i18n-dict.js?v=1797093557">
+<link rel="modulepreload" href="app.js?v=1797127751">
+<link rel="modulepreload" href="i18n-dict.js?v=1797127751">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -119,6 +119,9 @@ textarea.in{min-height:80px;resize:vertical}
 .cats{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent}
 .cats-in{max-width:1100px;margin:auto;display:flex;gap:8px;overflow-x:auto;padding:12px max(5vw,18px);scrollbar-width:none}
 .cats-in::-webkit-scrollbar{display:none}
+.pth{width:76px}.pth img{display:block;width:64px;height:64px;object-fit:cover;border-radius:14px;background:var(--paper2);border:1px solid var(--line)}
+.pth .noimg{width:64px;height:64px;border-radius:14px;border:1.5px dashed var(--line);display:grid;place-items:center;align-content:center;gap:2px;font-size:10px;color:var(--mute);text-align:center}.pth .noimg svg{width:18px;height:18px}
+@media(max-width:700px){.tbl.stack td.pth{display:block;width:auto;text-align:start;padding-bottom:2px}.tbl.stack td.pth::before{display:none}.pth img,.pth .noimg{width:84px;height:84px}}
 .vseg{display:inline-flex;flex:none;gap:2px;padding:3px;border-radius:999px;background:var(--paper2);border:1px solid var(--line)}
 .vseg button{width:36px;height:34px;border:0;border-radius:999px;background:transparent;color:var(--mute);display:grid;place-items:center;cursor:pointer;padding:0}
 .vseg button svg{width:18px;height:18px}
@@ -444,7 +447,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1797093557"></script>
-<script type="module" src="app.js?v=1797093557"></script>
+<script src="icons.js?v=1797127751"></script>
+<script type="module" src="app.js?v=1797127751"></script>
 </body>
 </html>
