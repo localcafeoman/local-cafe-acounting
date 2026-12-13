@@ -15,7 +15,7 @@ service cloud.firestore {
     // Café settings and menu: everyone reads, only permitted staff edit.
     match /settings/{id} {
       allow read: if true;
-      allow write: if can('settings') || (id == 'loyalty' && can('customers'));
+      allow write: if can('settings') || (id == 'loyalty' && can('customers')) || (id == 'opts' && can('products'));
     }
     match /cats/{id} {
       allow read: if true;
