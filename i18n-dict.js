@@ -1,5 +1,17 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'استخدم موقعي الحالي':'Use my current location',
+'اضغطه وأنت داخل المقهى، أو الصق رابط قوقل ماب فيه الإحداثيات. لو الزبون طلب من السيارة وهو بعيد، يطلع له تنبيه «لما توصل اضغط وصلت':'Press it while inside the café, or paste a Google Maps link with coordinates. If a customer orders from the car while far away, they get a reminder "press I\'m here when you arrive',
+'تمام':'OK',
+'تمام، اضغط حفظ أنواع الطلب':'Done, press Save order types',
+'شكلك بعيد عن المقهى (تقريباً':'You seem to be away from the café (about',
+'عشان نطلع لك الطلب للسيارة':"and we'll bring your order to your car",
+'كم':'km',
+'لما توصل عندنا، اضغط زر':'When you get here, press',
+'ما قدرت أقرأ موقع المقهى، اكتبه كذا:':'Could not read the café location, write it like this:',
+'ما قدرنا نحدد موقعك، اسمح للمتصفح بالموقع':'Could not get your location, allow location in the browser',
+'متر':'m',
+'موقع المقهى':'Café location',
 'اضغط على أي خيار عشان تخفيه أو تظهره لهذا الصنف بس. «تعديل» يغيّر أسماء وأسعار المجموعة':'Tap a choice to hide or show it for this item only. "Edit" changes the group\'s names and prices',
 'التعديل هنا يتطبق على كل الأصناف اللي فيها هذي المجموعة. السعر يُضاف على سعر الصنف (بالسالب للتخفيض، مثل -0.200 للحجم الصغير)':'Changes here apply to every item that uses this group. The price is added to the item price (minus to lower it, e.g. -0.200 for a small size)',
 'مجموعة خيارات جديدة':'New option group',

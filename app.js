@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797177119';
+import {DICT} from './i18n-dict.js?v=1797200945';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -889,6 +889,7 @@ function renderTrack(id) {
   ${trackLive(o) ? pushBox(o) : ''}
   <a class="btn block" href="#menu"><i data-lucide="coffee"></i> طلب جديد</a></div></div>`;
   icons();
+  if (trackLive(o) && otypeOf(o) === 'car' && !o.arrived) farCheck(o);
   if (trackLive(o)) { keepOpenPop(o.id); if (pushOK() && Notification.permission === 'granted' && !pushOn(o.id) && !pushTried[o.id]) { pushTried[o.id] = 1; pushSub(o.id, true).then(ok => ok && route() === 'track-' + o.id && renderTrack(o.id)); } }
 }
 
@@ -926,6 +927,28 @@ function pushBox(o) {
   if (pushOK()) return `<div class="card pad pushc"><div class="row"><i data-lucide="bell-ring"></i><div class="sp"><b>نخبرك لما يجهز طلبك؟</b><div class="mute small">يوصلك إشعار على جوالك حتى لو سكّرت الصفحة</div></div></div><button class="btn pri block" data-act="push-on" data-id="${o.id}"><i data-lucide="bell"></i> فعّل الإشعارات</button></div>`;
   if (isIOS && !standalone()) return `<div class="card pad pushc"><div class="row"><i data-lucide="bell-ring"></i><div class="sp"><b>تبي يوصلك إشعار لما يجهز طلبك؟</b><div class="mute small">في الآيفون، أضف الصفحة للشاشة الرئيسية أول:</div></div></div><ol class="iosteps"><li>اضغط زر المشاركة <i data-lucide="share"></i> تحت الشاشة</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>افتح «${esc(cafeName())}» من الشاشة الرئيسية واضغط «فعّل الإشعارات»</li></ol></div>`;
   return '';
+}
+/* Car order placed while far from the café: after the order, check the customer's location once.
+   If they are more than 300 m away, a popup tells them to press «وصلت» when they get close. Nothing is sent anywhere. */
+const parseLL = t => { const m = String(t).match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/); if (!m) return null; const lat = +m[1], lng = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? {lat, lng} : null; };
+const distM = (a, b) => { const R = 6371e3, r = x => x * Math.PI / 180, dl = r(b.lat - a.lat), dn = r(b.lng - a.lng); const h = Math.sin(dl / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dn / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(h)); };
+const farDone = {};
+function farCheck(o) {
+  const c = S.settings.cafeLoc; if (!c || !c.lat || !navigator.geolocation || farDone[o.id]) return; farDone[o.id] = 1;
+  try { if (localStorage.getItem('lc.far.' + o.id)) return; localStorage.setItem('lc.far.' + o.id, '1'); } catch (e) {}
+  navigator.geolocation.getCurrentPosition(p => {
+    const m = distM({lat: p.coords.latitude, lng: p.coords.longitude}, c); if (m < 300) return;
+    const show = () => { if ($('.kpop')) return setTimeout(show, 1000); const cur = S.track[o.id]; if (route() !== 'track-' + o.id || !cur || cur.arrived || !trackLive(cur)) return; farPop(m); };
+    setTimeout(show, 1200);
+  }, () => {}, {enableHighAccuracy: false, timeout: 15000, maximumAge: 120000});
+}
+function farPop(m) {
+  $('.farpop')?.remove();
+  const d = document.createElement('div'); d.className = 'farpop'; d.setAttribute('role', 'dialog');
+  const km = m >= 1000 ? `${(m / 1000).toFixed(m >= 10000 ? 0 : 1)} كم` : `${Math.round(m / 50) * 50} متر`;
+  d.innerHTML = `<div class="fp-card"><div class="fp-ic"><i data-lucide="car"></i></div><h3>استلمنا طلبك 👌</h3><p>شكلك بعيد عن المقهى (تقريباً <b>${km}</b>).<br>لما توصل عندنا، اضغط زر <b>«وصلت»</b> عشان نطلع لك الطلب للسيارة.</p><button class="btn acc block" data-act="far-ok"><i data-lucide="check"></i> تمام</button></div>`;
+  document.body.appendChild(d); icons();
+  d.addEventListener('click', e => { if (e.target === d) d.remove(); });
 }
 function keepOpenPop(id) {
   try { if (sessionStorage.getItem('lc.kp.' + id)) return; sessionStorage.setItem('lc.kp.' + id, '1'); } catch (e) {}
@@ -2019,6 +2042,8 @@ function vSettings() {
   <button class="btn pri">حفظ الهوية والألوان</button></form>` : ''}
   ${isOwner() ? `<form id="otf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="list-checks"></i> أنواع الطلب للزبائن</h3><p class="mute small" style="margin:0">الزبون يختار منها أول ما يفتح المنيو</p>
   <label class="chk"><input type="checkbox" name="oCar" ${st.oCar !== false ? 'checked' : ''}> طلب من السيارة</label><label class="chk"><input type="checkbox" name="oTable" ${st.oTable !== false ? 'checked' : ''}> طلب من الطاولة</label><label class="chk"><input type="checkbox" name="oDelivery" ${st.oDelivery ? 'checked' : ''}> توصيل خارجي</label>
+  <label class="f">موقع المقهى<input class="in" name="cafeLoc" dir="ltr" value="${st.cafeLoc ? esc(st.cafeLoc.lat + ', ' + st.cafeLoc.lng) : ''}" placeholder="23.5880, 58.3829"></label>
+  <div class="row"><button type="button" class="btn sm" data-act="cafe-here"><i data-lucide="map-pin"></i> استخدم موقعي الحالي</button><span class="mute small sp">اضغطه وأنت داخل المقهى، أو الصق رابط قوقل ماب فيه الإحداثيات. لو الزبون طلب من السيارة وهو بعيد، يطلع له تنبيه «لما توصل اضغط وصلت».</span></div>
   <button class="btn pri">حفظ أنواع الطلب</button></form>` : ''}
   ${isOwner() ? `<form id="hrf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="clock"></i> أوقات العمل</h3><p class="mute small" style="margin:0">تظهر للزبون في صفحة الترحيب. لكل يوم فترتين (الثانية اختيارية). لو الإغلاق بعد نص الليل، اكتب وقته عادي (مثلاً 1:00 ص).</p>
   <div class="hrs">${DAYS.map((n, d) => { const x = (st.hours || {})['d' + d] || {}; return `<div class="hrow" data-d="${d}"><b>${n}</b><label class="chk"><input type="checkbox" name="off${d}" ${x.off ? 'checked' : ''}> مغلق</label><div class="hp"><input class="in" type="time" name="a1_${d}" value="${esc(x.a1 || '')}" aria-label="من"><span>إلى</span><input class="in" type="time" name="b1_${d}" value="${esc(x.b1 || '')}" aria-label="إلى"></div><div class="hp"><input class="in" type="time" name="a2_${d}" value="${esc(x.a2 || '')}" aria-label="من"><span>إلى</span><input class="in" type="time" name="b2_${d}" value="${esc(x.b2 || '')}" aria-label="إلى"></div></div>`; }).join('')}</div>
@@ -2053,7 +2078,7 @@ function afterStaff(r) {
   labelTables();
   if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => { audit('تعديل', 'إعدادات نقاط الولاء'); toast('تم الحفظ'); }).catch(fail); };
   if (r === 'dashboard') drawChart();
-  if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); put('settings', 'main', v).then(() => toast('تم الحفظ')); };
+  if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); const ll = parseLL(d.cafeLoc || ''); if ((d.cafeLoc || '').trim() && !ll) return toast('ما قدرت أقرأ موقع المقهى، اكتبه كذا: 23.5880, 58.3829'); v.cafeLoc = ll || null; put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#rmf')) $('#rmf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     const okMail = x => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x); const to = d.to.split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
     if (d.pass === KEEP) d.pass = ''; const v = {on: !!d.on, to: to.join(', '), from: d.from.trim(), hasPass: !!(S.rmail?.hasPass || d.pass.trim()), at: Date.now(), by: me.name};
@@ -2157,7 +2182,7 @@ document.addEventListener('click', e => {
     'menu-replace': () => sheet(`${sh('المنيو الجديد بالصور')}<div class="sec"><p class="mute" style="margin:0">تنحذف كل الأصناف الحالية، وتنضاف ${MENU_ITEMS.length} أصناف جديدة بصورها (قهوة ساخنة، مشروبات باردة، حلويات). الأسعار مبدئية وتقدر تعدّلها بعدين.</p><div class="mphotos">${MENU_ITEMS.map(i => `<img src="menu/${i[7]}.jpg" alt="" loading="lazy">`).join('')}</div><button class="btn acc block" data-act="menu-replace-ok"><i data-lucide="check"></i> استبدل المنيو</button></div>`),
     'menu-replace-ok': () => replaceMenu(),
     'pts-adj': () => ptsAdj(d.id), 'pts-redeem': () => ptsRedeem(d.id), 'pts-log': () => ptsLog(d.id),
-    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'theme-reset': () => { const f = $('#thf'); f.pri.value = '#2e6e9e'; f.acc.value = '#1f3a5f'; toast('اضغط حفظ الهوية والألوان'); }, 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'my-orders': () => myOrders(), 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); const img = o && await receiptOf(o); if (img) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${img}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
+    'gift-edit': () => giftEdit(d.code), 'gift-refund': () => giftRefund(d.code), 'gift-del': () => giftDelete(d.code), 'gift-dl': () => giftDownload(d.code), 'gift-scan': () => giftScan(), 'pay-now': () => payOnline(d.id), 'sold-out': () => soldOutSheet(), 'rate-send': () => rateSend(d.id), 'cancel-mine': () => cancelMine(d.id), 'theme-reset': () => { const f = $('#thf'); f.pri.value = '#2e6e9e'; f.acc.value = '#1f3a5f'; toast('اضغط حفظ الهوية والألوان'); }, 'hrs-copy': () => { const f = $('#hrf'); ['a1', 'b1', 'a2', 'b2'].forEach(k => { for (let i = 1; i < 7; i++) f[k + '_' + i].value = f[k + '_0'].value; }); for (let i = 1; i < 7; i++) f['off' + i].checked = f.off0.checked; toast('اضغط حفظ أوقات العمل'); }, 'arrived': async () => { try { await F.updateDoc(F.doc(db, 'orders', d.id), {arrived: Date.now()}); toast('تمام! بلّغنا الموظفين إنك وصلت'); } catch (e) { toast('تعذّر الإرسال، جرّب مرة ثانية'); } }, 'my-orders': () => myOrders(), 'cafe-here': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { const f = $('#otf'); if (f) f.cafeLoc.value = p.coords.latitude.toFixed(6) + ', ' + p.coords.longitude.toFixed(6); toast('تمام، اضغط حفظ أنواع الطلب'); }, () => toast('ما قدرنا نحدد موقعك، اسمح للمتصفح بالموقع'), {enableHighAccuracy: true, timeout: 15000}); }, 'far-ok': () => { $('.farpop')?.remove(); const b = $('[data-act="arrived"]'); if (b) { b.scrollIntoView({behavior: 'smooth', block: 'center'}); b.classList.add('pulse'); setTimeout(() => b.classList.remove('pulse'), 3000); } }, 'push-on': async () => { if (await pushSub(d.id)) renderTrack(d.id); }, 'refund-done': () => { const o = S.orders.find(x => x.id === d.id); if (!o || !isOwner()) return toast('للمالك فقط'); put('orders', o.id, {refundPending: false, refunded: true, refundedAt: Date.now(), refundBy: me.name}, false); audit('استرجاع', 'طلب #' + o.no + ' (يدوي)', omr(o.total)); toast('تم'); }, 'report-now': () => reportNow(), 'gift-pay': () => { let id = ''; try { id = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}')[d.code]?.id; } catch (e) {} id ? payOnline(id) : toast('تواصل مع المقهى لإكمال الدفع'); }, 'gift-pdf': () => giftPDF(d.code).catch(() => toast('تعذّر تجهيز البطاقة')), 'gift-hand': () => giftHand(d.code), 'gift-rcpt': async () => { const o = await giftOrderOf(d.code); const img = o && await receiptOf(o); if (img) sheet(`${sh('إيصال التحويل')}<div class="sec"><img src="${img}" alt="" style="width:100%;border-radius:14px"></div>`); else toast('ما فيه إيصال'); }, 'audit-reload': () => loadAudit(true),
     redeem: async () => { const g = await fetchGift($('#redeem').value); g ? giftShare(g) : toast('كود غير موجود'); }
   }[d.act] || (() => {}))();
 });
