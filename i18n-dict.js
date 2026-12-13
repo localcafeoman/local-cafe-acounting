@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'اضغط على أي خيار عشان تخفيه أو تظهره لهذا الصنف بس. «تعديل» يغيّر أسماء وأسعار المجموعة':'Tap a choice to hide or show it for this item only. "Edit" changes the group\'s names and prices',
+'التعديل هنا يتطبق على كل الأصناف اللي فيها هذي المجموعة. السعر يُضاف على سعر الصنف (بالسالب للتخفيض، مثل -0.200 للحجم الصغير)':'Changes here apply to every item that uses this group. The price is added to the item price (minus to lower it, e.g. -0.200 for a small size)',
+'مجموعة خيارات جديدة':'New option group',
 'إخفاء':'Hide',
 'إظهار':'Show',
 'اسم المجموعة':'Group name',
