@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'كود اللون':'Colour code',
+'لون آخر':'Other colour',
 'استخدم موقعي الحالي':'Use my current location',
 'اضغطه وأنت داخل المقهى، أو الصق رابط قوقل ماب فيه الإحداثيات. لو الزبون طلب من السيارة وهو بعيد، يطلع له تنبيه «لما توصل اضغط وصلت':'Press it while inside the café, or paste a Google Maps link with coordinates. If a customer orders from the car while far away, they get a reminder "press I\'m here when you arrive',
 'تمام':'OK',
