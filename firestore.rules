@@ -25,7 +25,7 @@ service cloud.firestore {
       allow read: if true;
       allow write: if can('products');
       // «نفد اليوم»: order staff may switch only the sold-out mark.
-      allow update: if can('orders') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['soldOut']) && request.resource.data.soldOut is string && request.resource.data.soldOut.size() <= 10;
+      allow update: if (can('orders') || can('pos')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['soldOut', 'sold']) && (!('soldOut' in request.resource.data) || (request.resource.data.soldOut is string && request.resource.data.soldOut.size() <= 10)) && (!('sold' in request.resource.data) || request.resource.data.sold is map);
     }
     // Ratings after pickup: anyone with the order link, once per delivered order; only the owner reads them.
     match /ratings/{id} {

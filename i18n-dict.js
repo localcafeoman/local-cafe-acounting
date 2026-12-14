@@ -1,5 +1,16 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'الحين، جرّب صنف ثاني':'right now, try another item',
+  'الحين، شيله من السلة':'right now, remove it from the cart',
+  'الكمية اليومية':'Daily quantity',
+  'اليوم، نقّص الكمية':'today, lower the quantity',
+  'باقي':'Left',
+  'باقي اليوم:':'Left today:',
+  'بدون حد':'no limit',
+  'بس من':'only of',
+  'غير متوفر':'Unavailable',
+  'فاضي':'Empty',
+  'مثلاً 10. كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين بكرة':'e.g. 10. Each order lowers it, and at zero customers see the item as «Unavailable» until tomorrow',
   'تراجع':'Back',
   'حذف الموظف':'Delete staff member',
   'تم حذف الموظف':'Staff member deleted',
