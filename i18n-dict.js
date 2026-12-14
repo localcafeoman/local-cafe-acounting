@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  '(70 حرف بالكثير)':'(70 characters max)',
+  'حرف بالكثير)':'characters max)',
   'لون خط بطاقة الهدية':'Gift card text colour',
   '؟ ما بيظهر في المنيو بعدها. الطلبات والفواتير القديمة تبقى':'? It will no longer show on the menu. Past orders and invoices stay',
   'تم حذف الصنف':'Item deleted',

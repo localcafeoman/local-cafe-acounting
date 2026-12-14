@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797284305';
+import {DICT} from './i18n-dict.js?v=1797291111';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1039,7 +1039,7 @@ function giftEdit(gc) {
   const pick = {}; (g.items || []).forEach(i => pick[i.pid] = i.qty);
   sheet(`${sh('تعديل الهدية ' + esc(gc))}<form id="ge" class="sec" novalidate>
   <div class="grid2"><label class="f">إلى<input class="in" name="to" value="${esc(g.to)}" required></label><label class="f">واتساب المستلم<input class="in" name="toPhone" dir="ltr" inputmode="tel" value="${esc(g.toPhone || '')}"></label></div>
-  <label class="f">الرسالة<input class="in" name="msg" value="${esc(g.msg || '')}"></label>
+  <label class="f">الرسالة <span class="mute small">(70 حرف بالكثير)</span><input class="in" name="msg" maxlength="70" value="${esc(g.msg || '')}"></label>
   ${g.items ? `<h3 style="margin-top:6px"><i data-lucide="coffee"></i> الأصناف</h3>${giftPickHTML(pick)}<div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(g.amount)}</span></div>${g.status === 'active' ? '<div class="mute small">لو تغيّرت القيمة، استلم الفرق من الزبون أو رجّعه له.</div>' : ''}</div>` : `<label class="f">القيمة (${cur()})<input class="in" name="amount" inputmode="decimal" dir="ltr" value="${esc(g.amount)}"></label>`}
   <button class="btn pri block">حفظ التعديل</button></form>`, el => {
     if (g.items) bindPick(el, pick, () => { $('#gsum', el).innerHTML = money(pickSum(pickItems(pick))); });
@@ -1047,7 +1047,7 @@ function giftEdit(gc) {
       if (!d.to.trim()) return toast('اكتب اسم المستلم');
       const items = g.items ? pickItems(pick) : null; if (g.items && !items.length) return toast('اختر صنف واحد على الأقل');
       const amount = items ? pickSum(items) : +d.amount; if (!(amount > 0)) return toast('القيمة');
-      const up = {to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), amount, editedBy: me.name, editedAt: Date.now()};
+      const up = {to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, GMSG), amount, editedBy: me.name, editedAt: Date.now()};
       if (items) up.items = items; if (g.status !== 'pending') up.balance = amount;
       try {
         const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', gc), up);
@@ -1099,7 +1099,7 @@ function giftBuy() {
   <div class="card pad gsel">${gselHTML()}</div>
   <h3 style="margin-top:6px"><i data-lucide="heart"></i> لمين الهدية؟</h3>
   <div class="grid2"><label class="f">اسم صديقك<input class="in" name="to" required></label><label class="f">واتساب صديقك<input class="in" name="toPhone" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
-  <label class="f">رسالتك له<textarea class="in" name="msg" maxlength="160" placeholder="صباحك قهوة ☕"></textarea></label>
+  <label class="f">رسالتك له <span class="mute small">(70 حرف بالكثير)</span><textarea class="in" name="msg" maxlength="70" rows="2" placeholder="صباحك قهوة ☕"></textarea></label>
   <h3 style="margin-top:6px"><i data-lucide="user"></i> بياناتك</h3>
   <div class="grid2"><label class="f"><span>اسمك <b class="req">*</b></span><input class="in" name="from" value="${esc(ck.name)}" required></label><label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <p class="mute small" style="margin:-4px 0 0"><i data-lucide="eye-off" style="width:15px;height:15px;vertical-align:-3px"></i> بياناتك تظهر للمقهى فقط، وصديقك ما يعرف مين أهداه.</p>
@@ -1127,7 +1127,7 @@ function giftBuy() {
       const btn = $('#gf button.acc', el); btn.disabled = true;
       Object.assign(ck, {name: d.from.trim(), phone: d.phone.trim()});
       const gc = code(10);
-      const g = {from: '', to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, 160), items, amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
+      const g = {from: '', to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, GMSG), items, amount: amt, balance: 0, at: Date.now(), paid: false, status: 'pending', by: ''};
       try {
         await F.setDoc(F.doc(db, 'gifts', gc), g);
         const o = mkOrder({items: [{pid: 'gift', name: `هدية لـ ${g.to}: ${items.map(i => i.qty + '× ' + i.name).join('، ')}`, opts: '', sel: {}, price: amt, cost: 0, qty: 1}], car: {}, pay: gpay, source: 'qr', name: d.from.trim(), phone: d.phone.trim(), note: gpay === 'bank' ? 'هدية: تأكد من إيصال التحويل وفعّل البطاقة' : 'هدية: دفع أونلاين'});
@@ -1150,9 +1150,10 @@ function giftShare(g) {
 }
 const giftItemsText = g => g.items?.length ? g.items.map(i => `${i.qty}× ${i.name}`).join('، ') : `${omr(g.balance ?? g.amount)} ${cur()}`;
 const giftDead = g => g && (g.status === 'refunded' || (g.status === 'active' && !(g.balance > 0)));
+const GMSG = 70; /* gift message: at most 70 characters, shown on two lines */
 const giftCardHTML = g => { const t = giftItemsText(g); const gl = giftLook(), st = (gl.bg ? `background-image:url('${gl.bg}');` : '') + (gl.ink ? `color:${gl.ink};` : ''); return `<div class="giftcard${giftDead(g) ? ' used' : ''}"${st ? ` style="${st}"` : ''}><img class="gc-logo" src="${giftLook().logo || 'logo-cream.png'}" alt=""><span class="gc-tag">بطاقة هدية</span>
   <div class="gc-main"><div class="gc-to">${esc(g.to)}</div><div class="gc-items ${t.length > 40 ? 'xs' : t.length > 18 ? 'sm' : ''}">${esc(t)}</div></div>
-  <div class="gc-msg">${esc(g.msg || 'قهوتك علينا ☕')}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b><span class="gc-qr" data-gqr="${esc(g.code)}"></span>${giftDead(g) ? `<span class="gc-stamp">${g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة'}<small>غير صالحة</small></span>` : ''}</div>`; };
+  <div class="gc-msg${(g.msg || '').length > 24 ? ' two' : ''}">${esc((g.msg || 'قهوتك علينا ☕').slice(0, GMSG))}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b><span class="gc-qr" data-gqr="${esc(g.code)}"></span>${giftDead(g) ? `<span class="gc-stamp">${g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة'}<small>غير صالحة</small></span>` : ''}</div>`; };
 /* Fill every gift-card QR on the page (it opens the gift link, so staff can scan it). */
 const giftQRs = () => document.querySelectorAll('[data-gqr]').forEach(el => { if (!el.firstChild) qrInto(el, baseURL() + '#gift-' + el.dataset.gqr); });
 /* Save the gift card as a picture (phone gallery): drawn on a canvas so it needs no extra library. */
@@ -1171,7 +1172,10 @@ async function giftImage(g) {
   const lh = size * 1.15, bottom = H * (1 - .506); let y = bottom - lh / 2;
   x.save(); x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 12; x.shadowOffsetY = 4; for (let k = lines.length - 1; k >= 0; k--) { x.fillText(lines[k], R, y); y -= lh; } x.restore();
   x.font = F(700, 52); x.fillText(g.to || '', R, y - 8);
-  x.font = F(600, 46); x.textAlign = 'center'; let m = g.msg || 'قهوتك علينا ☕'; while (x.measureText(m).width > W * .38 && m.length > 3) m = m.slice(0, -2) + '…'; x.fillText(m, W * (.61 + .19), H * .6);
+  x.textAlign = 'center'; { const m = (g.msg || 'قهوتك علينا ☕').slice(0, GMSG), two = m.length > 24, mw = W * (two ? .40 : .38), cx = W * (two ? .58 + .20 : .61 + .19);
+    x.font = F(600, two ? 35 : 46); const ls = []; let ln = ''; for (const w of m.split(' ')) { const tt = ln ? ln + ' ' + w : w; if (x.measureText(tt).width > mw && ln) { ls.push(ln); ln = w; } else ln = tt; } if (ln) ls.push(ln);
+    if (ls.length > 2) { ls[1] = ls.slice(1).join(' '); ls.length = 2; } if (x.measureText(ls[ls.length - 1]).width > mw) { let t = ls[ls.length - 1]; while (x.measureText(t + '…').width > mw && t.length > 3) t = t.slice(0, -1); ls[ls.length - 1] = t + '…'; }
+    if (ls.length === 1) x.fillText(ls[0], cx, H * .6); else { x.fillText(ls[0], cx, H * .605); x.fillText(ls[1], cx, H * .652); } }
   x.font = F(700, 46); x.textAlign = 'right'; x.fillText('الكود', W * (1 - .038), H * .86);
   x.font = F(800, 56); x.textAlign = 'center'; x.direction = 'ltr'; x.fillText(String(g.code).split('').join(String.fromCharCode(8202)), W * (.572 + .153), H * (.818 + .043));
   try { await loadQR(); const q = qrcode(0, 'M'); q.addData(baseURL() + '#gift-' + g.code); q.make(); const n = q.getModuleCount(), bx = W * .074, by = H * .63, bs = W * .16, pad = bs * .08, cs = (bs - pad * 2) / n;
@@ -2047,9 +2051,9 @@ function vGifts() {
 function giftStaff() {
   sheet(`${sh('إصدار بطاقة هدية')}<form id="gs" class="sec" novalidate><div class="grid2"><label class="f">من<input class="in" name="from" value="Local Cafe"></label><label class="f">إلى<input class="in" name="to" required></label></div>
   <div class="grid2"><label class="f">القيمة (${cur()})<input class="in" name="amount" inputmode="decimal" dir="ltr" value="3"></label><label class="f">واتساب المستلم<input class="in" name="toPhone" dir="ltr" inputmode="tel"></label></div>
-  <label class="f">الرسالة<input class="in" name="msg" placeholder="شكراً لأنك من زبائن لوكال"></label><button class="btn pri block">إصدار</button></form>`, el => {
+  <label class="f">الرسالة <span class="mute small">(70 حرف بالكثير)</span><input class="in" name="msg" maxlength="70" placeholder="شكراً لأنك من زبائن لوكال"></label><button class="btn pri block">إصدار</button></form>`, el => {
     $('#gs', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const a = +d.amount; if (!d.to.trim() || !(a > 0)) return toast('الاسم والقيمة');
-      const g = {code: code(8), from: d.from.trim() || 'Local Cafe', to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim(), amount: a, balance: a, at: Date.now(), paid: true, status: 'active', by: me.name}; const {code: gc, ...rest} = g; put('gifts', gc, rest); giftShare(g); };
+      const g = {code: code(8), from: d.from.trim() || 'Local Cafe', to: d.to.trim(), toPhone: d.toPhone.trim(), msg: d.msg.trim().slice(0, GMSG), amount: a, balance: a, at: Date.now(), paid: true, status: 'active', by: me.name}; const {code: gc, ...rest} = g; put('gifts', gc, rest); giftShare(g); };
   });
 }
 
