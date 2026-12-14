@@ -40,11 +40,11 @@ async function config() {
 }
 
 /* Item options (size, milk, extras...): the same defaults as the app, unless staff saved their own in settings/opts. */
-const OPT_DEF = {size: {p: [-0.2, 0, 0.4]}, milk: {p: [0, 0, 0.3, 0.3, 0.2]}, sugar: {p: [0, 0, 0, 0]}, extra: {multi: true, p: [0.4, 0.2, 0.2, 0.2]}};
+const OPT_DEF = {}; /* option groups belong to one item each (own); old shared groups are ignored */
 async function optPrices() {
   const d = (await db.doc('settings/opts').get()).data();
   if (!d || !d.g) return OPT_DEF;
-  const o = {}; for (const [k, g] of Object.entries(d.g)) o[k] = {multi: !!g.multi, p: (g.v || []).map(c => +c.p || 0)}; return o;
+  const o = {}; for (const [k, g] of Object.entries(d.g)) if (g && g.own) o[k] = {multi: !!g.multi, p: (g.v || []).map(c => +c.p || 0)}; return o;
 }
 /* The lowest a line may cost: menu price plus the chosen options (a cheaper size lowers it). */
 function linePrice(p, sel, op) {

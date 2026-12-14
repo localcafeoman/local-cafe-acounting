@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797269741';
+import {DICT} from './i18n-dict.js?v=1797270300';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -402,19 +402,17 @@ const artFor = p => artSVG(p);
    Groups live in settings/opts {g: {id: {n, en, multi, def, off, v: [{n, en, p, off, del}]}}, ord: [ids]} and staff edit them.
    Inside the app a choice is [name, price, nameEn, off, del]; a cart line keeps the choice's index, so a deleted choice stays as a tombstone.
    Each item may pick its groups (p.og) and hide single choices (p.ox = ['milk:3']); without p.og the old per-category set is used. */
-const OPT_DEF = {
-  size: {n: 'الحجم', en: 'Size', v: [['صغير', -0.2, 'Small'], ['وسط', 0, 'Medium'], ['كبير', 0.4, 'Large']], def: 1},
-  milk: {n: 'نوع الحليب', en: 'Milk', v: [['حليب كامل', 0, 'Whole milk'], ['قليل الدسم', 0, 'Low fat'], ['شوفان', 0.3, 'Oat'], ['لوز', 0.3, 'Almond'], ['خالي اللاكتوز', 0.2, 'Lactose free']], def: 0},
-  sugar: {n: 'السكر', en: 'Sugar', v: [['بدون', 0, 'None'], ['قليل', 0, 'Less'], ['عادي', 0, 'Normal'], ['زيادة', 0, 'Extra']], def: 2},
-  extra: {n: 'إضافات', en: 'Extras', multi: true, v: [['شوت إضافي', 0.4, 'Extra shot'], ['سيرب فانيلا', 0.2, 'Vanilla syrup'], ['سيرب كراميل', 0.2, 'Caramel syrup'], ['كريمة', 0.2, 'Cream']]}};
+/* Option groups belong to ONE item each (own = product id), so a group made in Espresso never shows on another item.
+   Old shared groups (no own) are ignored, and dropped on the next save: the owner adds groups per item himself. */
+const OPT_DEF = {};
 let OPT = OPT_DEF, OPT_ORD = Object.keys(OPT_DEF);
-const optIn = d => { if (!d || !d.g) return; const g = {}; for (const [k, x] of Object.entries(d.g)) if (x && Array.isArray(x.v)) g[k] = {n: x.n || '', en: x.en || '', multi: !!x.multi, def: +x.def || 0, off: !!x.off, v: x.v.map(c => [c.n || '', +c.p || 0, c.en || '', !!c.off, !!c.del])}; OPT = g; OPT_ORD = (d.ord || []).filter(k => g[k]).concat(Object.keys(g).filter(k => !(d.ord || []).includes(k))); };
-const optOut = () => ({g: Object.fromEntries(Object.entries(OPT).map(([k, x]) => [k, {n: x.n, en: x.en || '', multi: !!x.multi, def: x.def || 0, off: !!x.off, v: x.v.map(c => ({n: c[0], p: +c[1] || 0, en: c[2] || '', off: !!c[3], del: !!c[4]}))}])), ord: OPT_ORD.filter(k => OPT[k])});
+const optIn = d => { if (!d || !d.g) return; const g = {}; for (const [k, x] of Object.entries(d.g)) if (x && x.own && Array.isArray(x.v)) g[k] = {own: x.own, n: x.n || '', en: x.en || '', multi: !!x.multi, def: +x.def || 0, off: !!x.off, v: x.v.map(c => [c.n || '', +c.p || 0, c.en || '', !!c.off, !!c.del])}; OPT = g; OPT_ORD = (d.ord || []).filter(k => g[k]).concat(Object.keys(g).filter(k => !(d.ord || []).includes(k))); };
+const optOut = () => ({g: Object.fromEntries(Object.entries(OPT).map(([k, x]) => [k, {own: x.own, n: x.n, en: x.en || '', multi: !!x.multi, def: x.def || 0, off: !!x.off, v: x.v.map(c => ({n: c[0], p: +c[1] || 0, en: c[2] || '', off: !!c[3], del: !!c[4]}))}])), ord: OPT_ORD.filter(k => OPT[k])});
 try { optIn(JSON.parse(localStorage.getItem('lc.opts') || 'null')); } catch (e) {}
-const catOpts = p => ({hot: ['size', 'milk', 'sugar', 'extra'], cold: ['size', 'milk', 'sugar', 'extra'], spec: ['sugar'], sweet: []})[p.cat] ?? ['size', 'sugar'];
+const catOpts = p => [];
 const optVis = (p, k, i) => { const c = OPT[k]?.v[i]; return !!c && !c[3] && !c[4] && !(p.ox || []).includes(k + ':' + i); };
 const optIdx = (p, k) => (OPT[k]?.v || []).map((c, i) => i).filter(i => optVis(p, k, i));
-const optsFor = p => (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => OPT[k] && !OPT[k].off && optIdx(p, k).length);
+const optsFor = p => (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => OPT[k] && OPT[k].own === p.id && !OPT[k].off && optIdx(p, k).length);
 const optDef = (p, k) => { const o = OPT[k]; if (o.multi) return []; const vis = optIdx(p, k); return vis.includes(o.def) ? o.def : vis[0]; };
 const defSel = p => { const s = {}; optsFor(p).forEach(k => s[k] = optDef(p, k)); return s; };
 const optP = (k, i) => +OPT[k]?.v[i]?.[1] || 0;
@@ -1914,8 +1912,8 @@ const oeGroup = (W, k) => { const g = W.g[k]; return `<div class="grid2"><label 
     <button type="button" class="btn sm ${g.off ? '' : 'ghost'}" data-oe-ghide="${k}"><i data-lucide="${g.off ? 'eye-off' : 'eye'}"></i> ${g.off ? 'مخفية للكل' : 'ظاهرة'}</button><button type="button" class="btn sm icon ghost" data-oe-gdel="${k}" aria-label="حذف المجموعة"><i data-lucide="trash-2"></i></button></div>
     <div class="oe-h mute small">${g.multi ? '<span></span>' : '<span>افتراضي</span>'}<span>الخيار</span><span>English</span><span>السعر +/-</span></div>${g.v.map((c, i) => oeRow(k, g, c, i)).join('')}
     <div class="row"><button type="button" class="btn sm" data-oe-add="${k}"><i data-lucide="plus"></i> خيار</button><span class="sp"></span><button type="button" class="btn sm pri" data-oe-done="${k}"><i data-lucide="check"></i> تم</button></div>
-    <span class="mute small">التعديل هنا يتطبق على كل الأصناف اللي فيها هذي المجموعة. السعر يُضاف على سعر الصنف (بالسالب للتخفيض، مثل -0.200 للحجم الصغير).</span>`; };
-const oeNewGroup = W => { const k = 'g' + uid(5); W.g[k] = {n: '', en: '', multi: false, def: 0, off: false, v: [{n: '', en: '', p: 0, off: false, del: false}]}; W.ord.push(k); W.dirty = true; return k; };
+    <span class="mute small">السعر يُضاف على سعر الصنف (بالسالب للتخفيض، مثل -0.200 للحجم الصغير).</span>`; };
+const oeNewGroup = (W, own) => { const k = 'g' + uid(5); W.g[k] = {own, n: '', en: '', multi: false, def: 0, off: false, v: [{n: '', en: '', p: 0, off: false, del: false}]}; W.ord.push(k); W.dirty = true; return k; };
 function oeInput(W, ev, redraw) { const t = ev.target, f = t.dataset.oe; if (!f) return; const g = W.g[t.dataset.k], i = +t.dataset.i; if (!g) return; W.dirty = true;
   if (f === 'gn') g.n = t.value; else if (f === 'gen') g.en = t.value; else if (f === 'multi') { if (ev.type === 'change') { g.multi = t.value === '1'; redraw(); } }
   else if (f === 'def') g.def = i; else if (f === 'n') g.v[i].n = t.value; else if (f === 'en') g.v[i].en = t.value; else if (f === 'p') g.v[i].p = t.value; }
@@ -1946,17 +1944,18 @@ function qtyRec(p, v) {
 }
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
+  const pid = p.id || uid(10); /* known before saving, so new groups can belong to this item */
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
   <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
   <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}<button type="button" class="btn sm" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button></div>
   <div class="${can('cost') ? 'grid3' : 'grid2'}"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${can('cost') ? `<label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
   <label class="f"><span>الكمية المتوفرة</span><input class="in" name="dq" inputmode="numeric" dir="ltr" value="${hasQty(p) ? leftOf(p) : ''}" placeholder="فاضي = بدون حد"><span class="mute small">كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين تضيف كمية جديدة. اكتب 0 عشان تخليه غير متوفر الحين، وخلها فاضية إذا ما تبي حد.</span></label>
-  <div class="f"><span>الخيارات اللي تظهر للزبون في هذا الصنف</span><div id="pog" class="pog"></div><span class="mute small">اضغط على أي خيار عشان تخفيه أو تظهره لهذا الصنف بس. «تعديل» يغيّر أسماء وأسعار المجموعة.</span></div>
+  <div class="f"><span>الخيارات اللي تظهر للزبون في هذا الصنف</span><div id="pog" class="pog"></div><span class="mute small">المجموعات هنا لهذا الصنف بس وما تظهر في أصناف ثانية. اضغط «مجموعة خيارات جديدة» عشان تضيف مثلاً الحجم أو نوع الحليب.</span></div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
     const W = optOut(), fresh = new Set(); let edit = null;
-    let og = (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => W.g[k]), ox = [...(p.ox || [])];
-    const drawOg = () => { $('#pog', el).innerHTML = W.ord.filter(k => W.g[k]).map(k => { const g = W.g[k], on = og.includes(k);
+    let og = (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => W.g[k]?.own === pid), ox = [...(p.ox || [])];
+    const drawOg = () => { $('#pog', el).innerHTML = W.ord.filter(k => W.g[k]?.own === pid).map(k => { const g = W.g[k], on = og.includes(k);
       if (edit === k) return `<div class="pog-g oe-g oe">${oeGroup(W, k)}</div>`;
       return `<div class="pog-g ${on ? '' : 'off'}"><div class="row"><label class="chk sp"><input type="checkbox" data-pg="${k}" ${on ? 'checked' : ''}> <b>${esc(g.n)}</b>${g.off ? ' <span class="pill g">مخفية للكل</span>' : ''}</label><button type="button" class="btn sm ghost" data-pedit="${k}"><i data-lucide="pencil"></i> تعديل</button></div><div class="opts">${g.v.map((c, i) => c.del ? '' : `<button type="button" class="opt ${on && !ox.includes(k + ':' + i) && !c.off ? 'on' : ''}" data-px="${k}:${i}" ${c.off || !on ? 'disabled' : ''} ${c.off ? 'title="مخفي للكل"' : ''}>${esc(c.n)}${+c.p ? `<small>${c.p > 0 ? '+' : ''}${omr(c.p)}</small>` : ''}</button>`).join('')}</div></div>`; }).join('') + `<button type="button" class="btn block" data-pnew><i data-lucide="plus"></i> مجموعة خيارات جديدة</button>`; icons(); };
     drawOg();
@@ -1967,7 +1966,7 @@ function prodForm(id) {
       if ((d.pedit || d.oeDone || 'pnew' in d) && edit && W.g[edit]) { const er = oeCheck(W); if (er) return toast(er); }
       if (d.pedit) { edit = d.pedit; return drawOg(); }
       if (d.oeDone) { edit = null; return drawOg(); }
-      if ('pnew' in d) { const k = oeNewGroup(W); fresh.add(k + ':0'); og = [...og, k]; edit = k; drawOg(); setTimeout(() => pog.querySelector(`[data-oe="gn"][data-k="${k}"]`)?.focus(), 30); return; }
+      if ('pnew' in d) { const k = oeNewGroup(W, pid); fresh.add(k + ':0'); og = [...og, k]; edit = k; drawOg(); setTimeout(() => pog.querySelector(`[data-oe="gn"][data-k="${k}"]`)?.focus(), 30); return; }
       const r = oeClick(W, fresh, b, pog); if (r === 'wait') return; if (r === 'gdel') { og = og.filter(x => W.g[x]); edit = null; } if (r) drawOg(); };
     const setImg = v => { img = v; $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; const rc = $('#phCrop', el); if (rc) rc.hidden = false; };
     $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cropImage(r.result, setImg); r.readAsDataURL(f); ev.target.value = ''; };
@@ -1975,7 +1974,7 @@ function prodForm(id) {
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
       if (W.dirty) { const er = oeCheck(W); if (er) return toast(er); optSave(W).catch(fail); }
-      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
+      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', pid, rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => { remove('products', id); closeSheet(); };
   });
 }

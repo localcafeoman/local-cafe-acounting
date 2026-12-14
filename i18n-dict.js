@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'المجموعات هنا لهذا الصنف بس وما تظهر في أصناف ثانية. اضغط «مجموعة خيارات جديدة» عشان تضيف مثلاً الحجم أو نوع الحليب':'Groups here belong to this item only and do not show on other items. Tap «New option group» to add e.g. size or milk type',
   '، نقّص الكمية':', lower the quantity',
   'الكمية المتوفرة':'Quantity in stock',
   'كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين تضيف كمية جديدة. اكتب 0 عشان تخليه غير متوفر الحين، وخلها فاضية إذا ما تبي حد':'Each order lowers it. At zero customers see the item as «Unavailable» until you add more. Type 0 to make it unavailable now, or leave it empty for no limit',
