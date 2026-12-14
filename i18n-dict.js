@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'أضف اللي تبي تهديه، وبعدها اضغط «التالي':'Add what you want to gift, then press "Next',
+'أضف من المنيو':'Add from the menu',
+'تختار هدية لصديقك':'You are choosing a gift for a friend',
 'كود اللون':'Colour code',
 'لون آخر':'Other colour',
 'استخدم موقعي الحالي':'Use my current location',

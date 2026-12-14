@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797212126';
+import {DICT} from './i18n-dict.js?v=1797213512';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -370,6 +370,8 @@ function mkOrder({items, cust, car, pay, source, at = Date.now(), no, coupon = n
 
 const can = p => !!(me && (me.role === 'owner' || (me.perms || []).includes(p)));
 let cart = []; let cartMeta = {coupon: null, gift: null}; let posMode = false;
+/* Gift a friend: the customer picks the gift from the normal menu. The order cart is put aside meanwhile and comes back after. */
+let giftShop = null;
 let editing = null; /* the customer's own order being edited: {id, no} */
 let period = 7; let catSel = 'all'; let ordFilter = 'active'; let q = '';
 
@@ -557,7 +559,9 @@ function addLine(p, sel, qty = 1) {
   if (l) l.qty += qty; else cart.push({key, pid: p.id, name: p.name, opts: optLabel(sel), sel: strip(sel), price: +priceWith(p, sel).toFixed(3), cost: p.cost, qty});
   bump = true;
 }
-function addToCart(pid) { const p = S.products.find(x => x.id === pid); if (p) addLine(p, defSel(p)); }
+function addToCart(pid) { const p = S.products.find(x => x.id === pid); if (p) addLine(p, giftShop ? {} : defSel(p)); }
+function startGiftShop() { if (posMode) return; if (!giftShop) { giftShop = {cart, meta: cartMeta}; cart = []; cartMeta = {coupon: null, gift: null}; } otAsked = true; closeSheet(); if (route() !== 'menu') go('menu'); else render(); scrollTo(0, 0); }
+function endGiftShop() { if (!giftShop) return; cart = giftShop.cart; cartMeta = giftShop.meta; giftShop = null; }
 function changeLine(key, d) { const l = cart.find(x => x.key === key); if (l) l.qty += d; cart = cart.filter(x => x.qty > 0); }
 const pidQty = pid => cart.filter(x => x.pid === pid).reduce((a, x) => a + x.qty, 0);
 function bestSellers() {
@@ -657,7 +661,7 @@ function landPick(k) {
   otAsked = true;
   if (k !== 'gift') { ck.otype = k; try { localStorage.setItem('lc.otype', k); } catch (e) {} }
   render(); scrollTo(0, 0);
-  if (k === 'gift') setTimeout(giftBuy, 60);
+  if (k === 'gift') setTimeout(startGiftShop, 60);
 }
 
 /* List or grid of menu items: the customer's and the cashier's choice are kept apart on the device. */
@@ -671,21 +675,22 @@ function renderMenu(bannerText) {
   const n = cartCount();
   APP.html = `<div class="cust">
   <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : me ? '<button class="btn sm" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}<span class="sp"></span>
-   ${!posMode ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
+   ${!posMode && !giftShop ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="${LOGO()}" alt=""${posMode ? '' : ' data-act="home" style="cursor:pointer"'}><p>${esc(S.settings.tagline)}</p>
-    <div class="feats">${posMode ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
+    <div class="feats">${posMode || giftShop ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
+  ${giftShop ? `<div class="banner gbanner"><div class="card"><i data-lucide="gift"></i><span>تختار هدية لصديقك 🎁 أضف اللي تبي تهديه، وبعدها اضغط «التالي»</span><button class="btn sm" data-act="gift-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء</button></div></div>` : ''}
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
   <nav class="cats"><div class="cats-in"><span class="vseg" role="group" aria-label="طريقة العرض"><button type="button" class="${menuView() === 'list' ? 'on' : ''}" data-act="view" data-v="list" aria-label="عرض قائمة" title="قائمة"><i data-lucide="list"></i></button><button type="button" class="${menuView() === 'grid' ? 'on' : ''}" data-act="view" data-v="grid" aria-label="عرض شبكي" title="شبكة"><i data-lucide="grid"></i></button></span>${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
   <main class="menu-wrap ${menuView() === 'grid' ? 'gv' : ''}">
-   ${!posMode ? `<button class="giftpromo" data-act="gift-buy"><span class="gp-ic"><i data-lucide="gift"></i></span><span class="sp"><b>أهدِ صديقك قهوة</b><small>يوصله رابط هدية على الواتساب ويطلب فيه اللي يبي</small></span><i data-lucide="chevron-left"></i></button>` : ''}
+   ${!posMode && !giftShop ? `<button class="giftpromo" data-act="gift-buy"><span class="gp-ic"><i data-lucide="gift"></i></span><span class="sp"><b>أهدِ صديقك قهوة</b><small>يوصله رابط هدية على الواتساب ويطلب فيه اللي يبي</small></span><i data-lucide="chevron-left"></i></button>` : ''}
    ${best.length ? `<section class="best"><div class="sec-h"><h2>الأكثر طلباً</h2><span class="sp"></span><button class="btn sm icon" data-scroll="1" aria-label="السابق"><i data-lucide="chevron-right"></i></button><button class="btn sm icon" data-scroll="-1" aria-label="التالي"><i data-lucide="chevron-left"></i></button></div>
    <div class="rail" id="rail">${best.map((p, i) => `<article class="bcard ${isOut(p) ? 'item out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><span class="rank">${i + 1}</span><div class="bart">${artSVG(p, true)}</div><h3>${esc(p.name)}</h3><div class="row"><span class="price">${isOut(p) ? '<span class="pill m">نفد اليوم</span>' : money(p.price)}</span><span class="sp"></span>${isOut(p) ? '' : plusBtn(p)}</div></article>`).join('')}</div></section>` : ''}
    ${cats.map(c => { const ps = S.products.filter(p => p.cat === c.id && p.active); return `<section class="msec" id="sec-${esc(c.id)}" data-sec="${esc(c.id)}"><div class="sec-h"><span class="sec-ic"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i></span><h2>${esc(c.name)}</h2><span class="mute small">${ps.length} أصناف</span></div><div class="items">${ps.map(itemCard).join('')}</div></section>`; }).join('') || '<div class="empty">المنيو فارغ حالياً</div>'}
    <p class="mute small" style="text-align:center;margin:30px 0 0">الأسعار شاملة ضريبة القيمة المضافة ${esc(S.settings.vat)}%</p></main>
-  ${closedMsg() ? `<div class="cartbar"><div class="closedbar"><i data-lucide="clock"></i><span>${esc(closedMsg())}</span></div></div>` : ''}${n && !closedMsg() ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">${editing && !posMode ? 'احفظ التعديل' : 'اطلب'} <i data-lucide="arrow-left"></i></b></button></div>` : ''}
+  ${closedMsg() && !giftShop ? `<div class="cartbar"><div class="closedbar"><i data-lucide="clock"></i><span>${esc(closedMsg())}</span></div></div>` : ''}${n && (!closedMsg() || giftShop) ? `<div class="cartbar"><button class="btn pri ${bump ? 'bump' : ''}" data-act="checkout"><span class="cnt">${n}</span><span>${n === 1 ? 'صنف واحد' : n === 2 ? 'صنفين' : n + ' أصناف'}</span><span class="dot-sep"></span>${money(cartSum())}<span class="sp"></span><b class="go">${giftShop ? 'التالي' : editing && !posMode ? 'احفظ التعديل' : 'اطلب'} <i data-lucide="arrow-left"></i></b></button></div>` : ''}
   </div>`;
   bump = false; icons(); syncCats();
 }
@@ -699,8 +704,8 @@ addEventListener('scroll', () => { if ($('.cats')) syncCats(); }, {passive: true
 
 function itemSheet(pid) {
   const p = S.products.find(x => x.id === pid); if (!p) return; if (isOut(p)) return toast(`${p.name} نفد اليوم، جرّب صنف ثاني`);
-  const sel = defSel(p); let qty = 1;
-  const groups = optsFor(p);
+  const sel = giftShop ? {} : defSel(p); let qty = 1;
+  const groups = giftShop ? [] : optsFor(p);
   const body = () => `<div class="ihead" style="--t:${tintOf(p)}"><button class="btn icon ghost" data-close aria-label="إغلاق"><i data-lucide="x"></i></button><div class="iart">${artSVG(p, true)}</div></div>
   <div class="ibody"><h2>${esc(p.name)}</h2><p class="mute" style="margin:4px 0 0">${esc(p.desc)}</p>
   ${groups.map(k => `<div class="og"><div class="og-h"><b>${esc(OPT[k].n)}</b>${OPT[k].multi ? '<span class="mute small">اختياري</span>' : ''}</div><div class="opts">${optIdx(p, k).map(i => { const [n, d] = OPT[k].v[i]; const on = OPT[k].multi ? sel[k].includes(i) : sel[k] === i; return `<button type="button" class="opt ${on ? 'on' : ''}" data-og="${k}" data-oi="${i}">${esc(n)}${d ? `<small>${d > 0 ? '+' : ''}${omr(d)}</small>` : ''}</button>`; }).join('')}</div></div>`).join('')}
@@ -729,6 +734,7 @@ function totals() {
 }
 function checkout() {
   if (!cartCount()) return closeSheet();
+  if (giftShop) return giftBuy();
   if (closedMsg()) { closeSheet(); return toast(closedMsg()); }
   const open = $('#layer #ckf') ? [$('#layer .sheet').scrollTop, $('#layer .scrim').scrollTop] : null;
   if (open) setTimeout(() => { const sh = $('#layer .sheet'), sc = $('#layer .scrim'); if (sh) { sh.scrollTop = open[0]; sc.scrollTop = open[1]; } });
@@ -1051,11 +1057,15 @@ function giftRefund(gc) {
     };
   });
 }
+/* The gift items: the gift-shop cart grouped by item, at the menu price (the server prices gifts the same way). */
+const gItemsOf = () => { const m = {}; cart.forEach(l => { const p = S.products.find(x => x.id === l.pid); if (!p) return; (m[l.pid] ||= {pid: l.pid, name: p.name, qty: 0, price: +(+p.price).toFixed(3)}).qty += l.qty; }); return Object.values(m); };
+const gselHTML = () => gItemsOf().map(i => `<div class="line"><div class="sp"><b>${esc(i.name)}</b></div><span class="qty"><button type="button" class="btn" data-gl="${i.pid}" data-d="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${i.qty}</b><button type="button" class="btn" data-gl="${i.pid}" data-d="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span>${money(i.qty * i.price)}</div>`).join('') + `<button type="button" class="btn sm" data-act="gift-back" style="justify-self:start"><i data-lucide="plus"></i> أضف من المنيو</button>`;
 function giftBuy() {
+  if (!giftShop || !cartCount()) return startGiftShop();
   sheet(`${sh('أهدِ صديقك قهوة')}<form id="gf" class="sec" novalidate>
   <p class="mute" style="margin:0">اختر اللي تبي تهديه من المنيو، وبعد ما تدفع يوصلك رابط ترسله لصديقك على الواتساب، ويستلم هديته من الكافيه.</p>
-  <h3 style="margin-top:6px"><i data-lucide="coffee"></i> اختر الهدية</h3>
-  ${giftPickHTML()}
+  <h3 style="margin-top:6px"><i data-lucide="coffee"></i> الهدية</h3>
+  <div class="card pad gsel">${gselHTML()}</div>
   <h3 style="margin-top:6px"><i data-lucide="heart"></i> لمين الهدية؟</h3>
   <div class="grid2"><label class="f">اسم صديقك<input class="in" name="to" required></label><label class="f">واتساب صديقك<input class="in" name="toPhone" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <label class="f">رسالتك له<textarea class="in" name="msg" maxlength="160" placeholder="صباحك قهوة ☕"></textarea></label>
@@ -1063,10 +1073,13 @@ function giftBuy() {
   <div class="grid2"><label class="f"><span>اسمك <b class="req">*</b></span><input class="in" name="from" value="${esc(ck.name)}" required></label><label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" dir="ltr" placeholder="9XXXXXXX"></label></div>
   <p class="mute small" style="margin:-4px 0 0"><i data-lucide="eye-off" style="width:15px;height:15px;vertical-align:-3px"></i> بياناتك تظهر للمقهى فقط، وصديقك ما يعرف مين أهداه.</p>
   <h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع <b class="req">*</b></h3><div id="gpay"></div>
-  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(0)}</span></div></div>
+  <div class="tot"><div class="g" style="border:0;margin:0;padding:0"><span>قيمة الهدية</span><span id="gsum">${money(pickSum(gItemsOf()))}</span></div></div>
   <button class="btn acc block" style="min-height:54px"><i data-lucide="gift"></i> اطلب بطاقة الهدية</button></form>`, el => {
-    const pick = {}; let amt = 0; const gItems = () => pickItems(pick);
-    bindPick(el, pick, () => { amt = pickSum(gItems()); $('#gsum', el).innerHTML = money(amt); });
+    const gItems = gItemsOf; let amt = pickSum(gItems());
+    $('.gsel', el).onclick = ev => { const b = ev.target.closest('[data-gl]'); if (!b) return; const pid = b.dataset.gl, dq = +b.dataset.d; const ls = cart.filter(l => l.pid === pid); if (!ls.length) return;
+      if (dq > 0) ls[0].qty++; else { const l = ls[ls.length - 1]; l.qty--; if (l.qty <= 0) cart = cart.filter(x => x !== l); }
+      if (!cartCount()) { closeSheet(); render(); return; }
+      amt = pickSum(gItems()); $('.gsel', el).innerHTML = gselHTML(); $('#gsum', el).innerHTML = money(amt); icons(); };
     const st = S.settings; const hasBank = !!(st.bankHolder || st.bankName || st.bankPhone || st.bankAcct);
     const gp = [hasBank && 'bank', st.payOnline && 'online'].filter(Boolean); let gpay = gp[0] || '';
     const drawPay = () => { const box = $('#gpay', el); box.innerHTML = gp.length ? `<div class="payopts">${gp.map(k => `<button type="button" class="payopt ${gpay === k ? 'on' : ''}" data-gp="${k}"><span class="box">${gpay === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[k]}"></i>${k === 'bank' ? '<span class="sp">تحويل بنكي</span>' : payLbl('online')}</button>`).join('')}</div>${gpay === 'bank' ? bankBox() : ''}` : '<p class="pill w" style="white-space:normal">الدفع البنكي أو الأونلاين غير متاح حالياً، تواصل مع المقهى</p>'; icons();
@@ -1092,7 +1105,7 @@ function giftBuy() {
         await saveNew(ref, o);
         try { const mine = JSON.parse(localStorage.getItem('lc.gifts') || '[]'); mine.push(gc); localStorage.setItem('lc.gifts', JSON.stringify(mine.slice(-20))); } catch (er) {}
         try { const m = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}'); m[gc] = {id: ref.id, pay: gpay}; localStorage.setItem('lc.giftOrd', JSON.stringify(m)); } catch (er) {}
-        receipt = ''; closeSheet(); go('gift-' + gc); if (gpay === 'online') payOnline(ref.id);
+        receipt = ''; endGiftShop(); closeSheet(); go('gift-' + gc); if (gpay === 'online') payOnline(ref.id);
       } catch (er) { btn.disabled = false; fail(er); }
     };
   });
@@ -2164,7 +2177,7 @@ document.addEventListener('click', e => {
   if (d.giftShare) return giftShare(S.gifts.find(g => g.code === d.giftShare));
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': giftBuy, 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'pur-new': () => purForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
