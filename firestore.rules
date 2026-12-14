@@ -79,11 +79,9 @@ service cloud.firestore {
       allow create: if (signedIn() && request.auth.uid == uid && !setupDone()
                         && getAfter(/databases/$(database)/documents/meta/setup).data.owner == uid
                         && request.resource.data.role == 'owner')
-                    || isOwner()
-                    || (can('staff') && request.resource.data.role != 'owner');
-      // Only the owner may make or change an owner; other staff managers can't promote themselves or lock the owner out.
-      allow update: if isOwner() || (can('staff') && resource.data.role != 'owner' && request.resource.data.role != 'owner');
-      allow delete: if isOwner() || (can('staff') && resource.data.role != 'owner');
+                    || isOwner();
+      // Only the owner adds staff or changes anyone's role and permissions (Mahmood, 2026-12-14); «الموظفين» lets others see the list only.
+      allow update, delete: if isOwner();
     }
 
     // Orders.
@@ -215,11 +213,14 @@ service cloud.firestore {
         && request.resource.data.points is int && request.resource.data.points >= 0 && request.resource.data.points <= 10000;
       allow update: if (can('orders') || can('pos')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone', 'points', 'earned', 'last'])
         && request.resource.data.points is int && request.resource.data.points >= resource.data.get('points', 0) && request.resource.data.points <= resource.data.get('points', 0) + 10000;
+      // Editing or deleting an invoice takes back the points it earned.
+      allow update: if can('invedit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['points', 'last'])
+        && request.resource.data.points is int && request.resource.data.points >= 0;
     }
     // Loyalty points history.
     match /plog/{id} {
       allow read: if can('customers') || can('reports');
-      allow create: if can('customers') || can('orders') || can('pos');
+      allow create: if can('customers') || can('orders') || can('pos') || can('invedit');
     }
     match /closes/{id} {
       allow read, write: if can('sales');
