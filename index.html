@@ -30,8 +30,8 @@ try { var tv = JSON.parse(localStorage.getItem('lc.theme') || '{}'); for (var k 
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1797216911">
-<link rel="modulepreload" href="i18n-dict.js?v=1797216911">
+<link rel="modulepreload" href="app.js?v=1797218266">
+<link rel="modulepreload" href="i18n-dict.js?v=1797218266">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -373,6 +373,7 @@ textarea.in{min-height:80px;resize:vertical}
 .ord{padding:16px;display:grid;gap:12px;border-inline-start:5px solid var(--line)}
 .ord.new{border-inline-start-color:var(--maroon);animation:pulse 1.6s ease-in-out 3}
 .ord.preparing{border-inline-start-color:var(--gold)}
+.ord.late{background:#fdecec;border-color:#f3b7b7;border-inline-start-color:#d93636}.ord.late .ordtime{color:#b3121f;font-weight:700}.pill.late{background:#d93636;color:#fff}
 .ord.ready{border-inline-start-color:var(--green)}
 @keyframes pulse{50%{box-shadow:0 0 0 6px var(--maroon-l)}}
 .ord .no{font-family:"El Messiri",serif;font-size:30px;line-height:1;color:var(--green-t)}
@@ -388,7 +389,7 @@ textarea.in{min-height:80px;resize:vertical}
 .ordtools{display:flex;gap:4px;justify-content:flex-end;padding-top:8px;border-top:1px dashed var(--line)}.ordtools:empty{display:none}.ordtools .btn{width:40px;min-height:40px;border-radius:12px;color:var(--mute)}.ordtools .btn:hover{color:var(--ink);background:var(--paper2)}.ordtools [data-act$=del]:hover,.ordtools [data-to=cancelled]:hover{color:var(--maroon-t)}
 .ord li b{min-width:28px;color:var(--maroon-t)}
 .farpop{position:fixed;inset:0;z-index:90;background:rgb(15 23 42/.45);display:grid;place-items:center;padding:20px;animation:fade .2s}.fp-card{background:#fff;color:var(--ink);border-radius:24px;padding:26px 22px 20px;width:min(380px,100%);text-align:center;display:grid;gap:10px;box-shadow:0 20px 60px rgb(0 0 0/.25);animation:up .3s}.fp-ic{width:72px;height:72px;margin:-4px auto 2px;border-radius:50%;display:grid;place-items:center;background:var(--green-l);color:var(--green-d)}.fp-ic svg{width:36px;height:36px}.fp-card h3{margin:0;font-size:20px}.fp-card p{margin:0 0 6px;line-height:1.9;color:var(--ink2,#444)}.fp-card .btn{min-height:52px;font-size:16px}
-.btn.pulse{animation:pulse .8s ease-in-out 3}@keyframes pulse{50%{transform:scale(1.04);box-shadow:0 0 0 8px rgb(46 110 158/.25)}}
+.btn.pulse{animation:bpulse .8s ease-in-out 3}@keyframes bpulse{50%{transform:scale(1.04);box-shadow:0 0 0 8px rgb(46 110 158/.25)}}
 .kpop{position:fixed;z-index:85;top:calc(12px + env(safe-area-inset-top));inset-inline:0;margin:auto;width:min(420px,calc(100vw - 24px));background:#fff;color:var(--ink);border-radius:18px;box-shadow:0 12px 40px rgb(0 0 0/.22);padding:16px 18px 18px 48px;overflow:hidden;animation:up .3s;display:grid;gap:8px}
 .kpop p{margin:0;font-weight:600;line-height:1.7}.kpop .b2{color:var(--green-d);display:flex;gap:6px;align-items:center}.kpop .x{position:absolute;top:6px;left:6px}.kpop .btn.sm{justify-self:start}
 .kpop .bar{position:absolute;bottom:0;right:0;height:4px;width:100%;background:var(--green);transform-origin:right;animation:kbar 15s linear forwards}@keyframes kbar{to{transform:scaleX(0)}}
@@ -454,7 +455,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1797216911"></script>
-<script type="module" src="app.js?v=1797216911"></script>
+<script src="icons.js?v=1797218266"></script>
+<script type="module" src="app.js?v=1797218266"></script>
 </body>
 </html>

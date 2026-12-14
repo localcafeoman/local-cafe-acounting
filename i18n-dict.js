@@ -1,5 +1,9 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+'بطاقة الطلب تصير حمراء لو ما خلص خلال هالوقت. اكتب 0 عشان توقفها':'The order card turns red if it is not done within this time. Enter 0 to turn it off',
+'تنبيه الطلب المتأخر بعد (دقائق)':'Late order alert after (minutes)',
+'متأخر':'Late',
+'د':'min',
 '، والربح الإجمالي على الأصناف':', and the gross profit on items',
 'إنترنت واتصالات':'Internet & phone',
 'إيجار شهر ديسمبر':'December rent',
