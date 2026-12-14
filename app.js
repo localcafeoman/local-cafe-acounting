@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797262649';
+import {DICT} from './i18n-dict.js?v=1797267601';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2048,13 +2048,27 @@ function vAudit() {
 
 function vStaff() {
   return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', isOwner() ? `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>` : '<span class="pill g">إضافة الموظفين وتعديل صلاحياتهم للمالك فقط</span>') +
-  `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div>${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>` : ''}</div>
+  `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div>${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>${e.id !== me.id ? `<button class="btn sm icon" data-act="emp-del" data-id="${e.id}" aria-label="حذف" style="color:#b3121f"><i data-lucide="trash-2"></i></button>` : ''}` : ''}</div>
   <div class="row" style="gap:6px">${ALLP.filter(p => e.perms.includes(p[0])).map(p => `<span class="pill g">${p[1]}</span>`).join('')}</div>${sold ? `<div class="small mute">${sold} طلب كاشير اليوم</div>` : ''}</article>`; }).join('')}</div>`;
 }
 async function createStaffUser(email, pass) {
   const a2 = F.initializeApp(firebaseConfig, 'add' + Date.now()); const au2 = F.getAuth(a2);
   if (firebaseConfig.emulator) F.connectAuthEmulator(au2, 'http://127.0.0.1:9099', {disableWarnings: true});
   try { const c = await F.createUserWithEmailAndPassword(au2, email, pass); await F.signOut(au2); return c.user.uid; } finally { F.deleteApp(a2).catch(() => {}); }
+}
+/* A centred yes / back confirmation, for steps that cannot be undone. */
+function confirmPop(title, text, okLabel, onOk) {
+  $('.cpop')?.remove();
+  const d = document.createElement('div'); d.className = 'farpop cpop'; d.setAttribute('role', 'alertdialog');
+  d.innerHTML = `<div class="fp-card"><div class="fp-ic danger"><i data-lucide="trash-2"></i></div><h3>${title}</h3><p>${text}</p><div class="row"><button type="button" class="btn sp" data-c="0">تراجع</button><button type="button" class="btn sp danger-btn" data-c="1"><i data-lucide="trash-2"></i> ${okLabel}</button></div></div>`;
+  document.body.appendChild(d); icons();
+  d.onclick = e => { const b = e.target.closest('[data-c]'); if (e.target === d || (b && b.dataset.c === '0')) return d.remove(); if (b) { d.remove(); onOk(); } };
+}
+function empDel(id) {
+  const e = S.employees.find(x => x.id === id); if (!e) return;
+  if (!isOwner()) return toast('حذف الموظفين للمالك فقط'); if (id === me.id) return toast('ما تقدر تحذف حسابك');
+  confirmPop('حذف الموظف', `متأكد تبي تحذف <b>${esc(e.name)}</b>؟ ما بيقدر يدخل التطبيق بعدها. طلباته وفواتيره القديمة تبقى.`, 'نعم، احذف', async () => {
+    try { await F.deleteDoc(F.doc(db, 'staff', id)); audit('حذف', 'موظف ' + e.name, e.email || ''); toast('تم حذف الموظف'); } catch (er) { fail(er); } });
 }
 function empForm(id) {
   if (!isOwner()) return toast('إضافة الموظفين وتعديل صلاحياتهم للمالك فقط');
@@ -2239,7 +2253,7 @@ document.addEventListener('click', e => {
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
-    'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
+    'emp-del': () => empDel(d.id), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');

@@ -1,5 +1,13 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'تراجع':'Back',
+  'حذف الموظف':'Delete staff member',
+  'تم حذف الموظف':'Staff member deleted',
+  'حذف الموظفين للمالك فقط':'Only the owner can delete staff',
+  'ما تقدر تحذف حسابك':'You cannot delete your own account',
+  '؟ ما بيقدر يدخل التطبيق بعدها. طلباته وفواتيره القديمة تبقى':'? They will no longer be able to sign in. Their past orders and invoices stay',
+  'متأكد تبي تحذف':'Are you sure you want to delete',
+  'نعم، احذف':'Yes, delete',
 'بطاقة الطلب تصير حمراء لو ما خلص خلال هالوقت. اكتب 0 عشان توقفها':'The order card turns red if it is not done within this time. Enter 0 to turn it off',
 'تنبيه الطلب المتأخر بعد (دقائق)':'Late order alert after (minutes)',
 'متأخر':'Late',
