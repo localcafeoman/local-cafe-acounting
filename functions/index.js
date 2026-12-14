@@ -53,13 +53,16 @@ function linePrice(p, sel, op) {
   return Math.max(0, x);
 }
 
+/* A quantity is a whole number from 1 to 99 (a phone could send 0.01 or -2 to lower the price). */
+const okQty = q => Number.isInteger(+q) && +q >= 1 && +q <= 99;
+
 /* What the customer must pay. A gift is re-priced from the menu so nobody can lower it from the phone. */
 async function amountOf(o) {
   if (o.giftFor) {
     const g = (await db.doc('gifts/' + o.giftFor).get()).data();
     if (!g || !Array.isArray(g.items) || !g.items.length) throw Object.assign(new Error('gift not found'), {code: 400});
     let sum = 0;
-    for (const i of g.items) { const p = (await db.doc('products/' + i.pid).get()).data(); if (!p) throw Object.assign(new Error('item missing'), {code: 400}); sum += (+p.price || 0) * (+i.qty || 0); }
+    for (const i of g.items) { if (!okQty(i.qty)) throw Object.assign(new Error('bad quantity'), {code: 400}); const p = (await db.doc('products/' + i.pid).get()).data(); if (!p) throw Object.assign(new Error('item missing'), {code: 400}); sum += (+p.price || 0) * (+i.qty || 0); }
     return +omr(sum);
   }
   /* A normal order: every line must cost at least the menu price with its chosen options, and the total must match the lines. */
@@ -68,13 +71,15 @@ async function amountOf(o) {
   let sub = 0; const op = await optPrices();
   for (const i of items) {
     const p = (await db.doc('products/' + i.pid).get()).data();
-    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op) || !(+i.qty > 0)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
+    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op) || !okQty(i.qty)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
     if (p.soldOut && p.soldOut === new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409});
     sub += +i.price * +i.qty;
   }
   const disc = Math.min(sub, Math.max(0, +o.disc || 0));
   if (disc > 0) {
-    const c = o.coupon ? (await db.doc('coupons/' + o.coupon).get()).data() : null;
+    const c0 = o.coupon ? (await db.doc('coupons/' + o.coupon).get()).data() : null;
+    /* the same checks as the app: active, not expired, minimum order reached */
+    const c = c0 && c0.active && !(c0.expires && c0.expires < new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) && sub + 0.0005 >= (+c0.min || 0) ? c0 : null;
     const max = !c ? 0 : c.type === 'percent' ? sub * (+c.value || 0) / 100 : Math.min(sub, +c.value || 0);
     if (disc > max + 0.0005) throw Object.assign(new Error('discount not valid'), {code: 409});
   }
@@ -124,6 +129,8 @@ async function confirm(id, data) {
   if (o.paid) return {ok: true, o};
   if (!o.payRef) return {ok: false, why: 'not started', o};
   const c = await config(); const want = +o.payAmount;
+  /* The order may have changed after the payment box opened (pay method or items): then the money paid is not for this order. */
+  const stale = o.pay !== 'online' || (!o.giftFor && Math.abs((+o.total || 0) - want) > 0.0015);
   let txn = null;
   const list = await lookup(c, o.payRef).catch(() => null);
   if (list) txn = list.find(t => String(t.responseCode) === '00' && !t.isRefunded && Math.abs(+t.amount - want) < 0.0005 && (!t.merchantReference || t.merchantReference === o.payRef));
@@ -132,6 +139,7 @@ async function confirm(id, data) {
     if (same(sign(f, c.key), data.secureHashValue) && String(f.responseCode) === '00' && f.merchantReference === o.payRef && Math.abs(+f.amount - want) < 0.0005) txn = {id: f.transactionId, via: 'signed response'};
   }
   if (!txn) return {ok: false, why: 'not paid', o};
+  if (stale) { await ref.update({payIssue: `دفع ${omr(want)} أونلاين لكن الطلب تغيّر بعدها (${o.pay} · ${omr(o.total)}). راجع الطلب`, payTxn: String(txn.id || txn.idN || txn.transactionId || '')}); return {ok: false, why: 'order changed', o}; }
   const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || ''), payTxnInfo: JSON.stringify(txn).slice(0, 1500)};
   const b = db.batch();
   if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, amount: want, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }

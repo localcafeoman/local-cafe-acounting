@@ -105,6 +105,8 @@ service cloud.firestore {
         && d.status == 'new' && d.giftDone == false
         && d.name is string && d.name.size() <= 60 && d.phone is string && d.phone.size() <= 20 && d.note is string && d.note.size() <= 200
         && (d.coupon == '' || get(/databases/$(database)/documents/coupons/$(d.coupon)).data.active == true)
+        // «هدية» as the payment only when a gift card covers the whole order (otherwise staff would see it as paid)
+        && (d.pay != 'gift' || (d.total == 0 && d.gift != ''))
         && (d.gift == '' || get(/databases/$(database)/documents/gifts/$(d.gift)).data.balance >= d.giftUse)
         && (!('giftFor' in d) || (get(/databases/$(database)/documents/gifts/$(d.giftFor)).data.status == 'pending'
              && get(/databases/$(database)/documents/gifts/$(d.giftFor)).data.amount == d.total));
@@ -124,6 +126,8 @@ service cloud.firestore {
           // The customer may change their own QR order until preparing starts.
           resource.data.status == 'new' && resource.data.source == 'qr' && resource.data.paid == false
           && !('giftFor' in resource.data) && resource.data.gift == ''
+          // not an online order: once the payment box opened, the amount is fixed
+          && resource.data.pay != 'online' && !('payRef' in resource.data)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc'])
           && okPlace(request.resource.data)
           && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
