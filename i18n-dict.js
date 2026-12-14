@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'السعر يُضاف على سعر الصنف (بالسالب للتخفيض، مثل -0.200 للحجم الصغير)':'The price is added to the item price (negative to lower it, e.g. -0.200 for a small size)',
   'المجموعات هنا لهذا الصنف بس وما تظهر في أصناف ثانية. اضغط «مجموعة خيارات جديدة» عشان تضيف مثلاً الحجم أو نوع الحليب':'Groups here belong to this item only and do not show on other items. Tap «New option group» to add e.g. size or milk type',
   '، نقّص الكمية':', lower the quantity',
   'الكمية المتوفرة':'Quantity in stock',
