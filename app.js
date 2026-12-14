@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797218950';
+import {DICT} from './i18n-dict.js?v=1797262649';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1352,7 +1352,7 @@ function invForm(id) {
         try { const up = {items: lines, ...t, pay: k.pay, phone: k.phone.trim(), note: k.note.trim(), editedBy: me.name, editedAt: Date.now()}; const back = o.gift && o.giftDone ? r3((o.giftUse || 0) - t.giftUse) : 0;
           /* the order now takes less from the gift card: give the difference back to the card */
           if (back > 0) await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); if (g.exists()) tx.update(gRef, {balance: r3((+g.data().balance || 0) + back)}); tx.update(F.doc(db, 'orders', id), up); });
-          else await F.updateDoc(F.doc(db, 'orders', id), up); audit('تعديل', 'فاتورة #' + o.no, omr(o.total) + ' ← ' + omr(t.total)); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
+          else await F.updateDoc(F.doc(db, 'orders', id), up); audit('تعديل', 'فاتورة #' + o.no, omr(o.total) + ' ← ' + omr(t.total)); ptsFix({...o, id}, t.total + t.giftUse, 'تعديل فاتورة'); S.rangeCache = {}; closeSheet(); toast('تم تعديل الفاتورة'); render(); } catch (er) { fail(er); } };
     };
     bind();
   });
@@ -1387,7 +1387,7 @@ function printInv(id) {
 function invDel(id) {
   const o = findOrder(id); if (!o) return;
   sheet(`${sh('حذف فاتورة ' + o.no)}<div class="sec"><p style="margin:0">متأكد تبي تحذف الفاتورة رقم <b>${o.no}</b> بمبلغ <b>${omr(o.total)} ${cur()}</b>؟ الحذف نهائي وما يمكن التراجع عنه.</p><div class="row"><button class="btn sp" data-close>إلغاء</button><button class="btn acc sp" id="invDelOk"><i data-lucide="trash-2"></i> نعم، احذف</button></div></div>`, el => {
-    $('#invDelOk', el).onclick = async () => { try { if (o.gift && o.giftUse && o.giftDone) await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); if (g.exists()) tx.update(gRef, {balance: +((+g.data().balance || 0) + o.giftUse).toFixed(3)}); tx.delete(F.doc(db, 'orders', id)); }); else await F.deleteDoc(F.doc(db, 'orders', id)); audit('حذف', 'فاتورة #' + o.no, omr(o.total) + (o.giftDone ? ' · رجع ' + omr(o.giftUse) + ' لبطاقة الهدية ' + o.gift : '')); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
+    $('#invDelOk', el).onclick = async () => { try { if (o.gift && o.giftUse && o.giftDone) await F.runTransaction(db, async tx => { const gRef = F.doc(db, 'gifts', o.gift); const g = await tx.get(gRef); if (g.exists()) tx.update(gRef, {balance: +((+g.data().balance || 0) + o.giftUse).toFixed(3)}); tx.delete(F.doc(db, 'orders', id)); }); else await F.deleteDoc(F.doc(db, 'orders', id)); audit('حذف', 'فاتورة #' + o.no, omr(o.total) + (o.giftDone ? ' · رجع ' + omr(o.giftUse) + ' لبطاقة الهدية ' + o.gift : '')); ptsFix({...o, id}, null, 'حذف فاتورة'); S.rangeCache = {}; closeSheet(); toast('تم حذف الفاتورة'); render(); } catch (er) { fail(er); } };
   });
 }
 
@@ -1766,6 +1766,16 @@ function vCustomers() {
   <div class="card ctable">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>العميل</th><th>الهاتف</th><th>السيارة</th><th class="n">الطلبات</th><th class="n">الإنفاق</th><th>آخر زيارة</th><th>النقاط</th><th></th></tr></thead><tbody>${list.map(({c, s}) => { const prog = L ? s.n % L : 0; const earned = L ? Math.floor(s.n / L) : 0; return `<tr><td><b>${esc(c.name)}</b></td><td dir="ltr" style="text-align:end">${esc(c.phone)}</td><td>${s.car ? esc([s.car.color, s.car.type].filter(Boolean).join(' ')) : ''}</td><td class="n">${s.n}</td><td class="n">${money(s.spent)}</td><td class="mute">${s.last ? fmtDate(s.last) : ''}</td><td>${LP.on ? `<span class="pill ok">${ptsOf(c)}</span>` : ''}</td><td class="n">${c.phone ? `<a class="btn sm icon wa" href="${esc(waLink(c.phone, `هلا ${c.name} 👋`))}" target="_blank" rel="noopener" aria-label="واتساب"><i data-lucide="message-circle"></i></a>` : ''}${custBtns(c)}</td></tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">لا يوجد عملاء</div>'}</div>`;
 }
 /* ---------- loyalty points ---------- */
+/* An invoice was edited (newAmt) or deleted (newAmt null): move the customer's points by the difference, at the rate used when they were earned. */
+async function ptsFix(o, newAmt, why) {
+  if (!o.ptsDone || !o.pts) return; const k = phoneIntl(o.phone); if (k.length < 11) return;
+  const n = newAmt == null || !(amt(o) > 0) ? 0 : Math.max(0, Math.floor(o.pts * newAmt / amt(o) + 1e-9)); const diff = n - o.pts; if (!diff) return;
+  try { await F.runTransaction(db, async tx => { const cRef = F.doc(db, 'customers', k); const c = await tx.get(cRef); const have = +(c.data()?.points || 0);
+      if (c.exists()) tx.update(cRef, {points: Math.max(0, have + diff), last: Date.now()});
+      if (newAmt != null) tx.update(F.doc(db, 'orders', o.id), {pts: n});
+      tx.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: diff, kind: 'manual', note: `${why} رقم ${o.no}`, by: me?.name || ''}); });
+  } catch (e) { console.warn('points', e.code); toast('ما قدرت أعدّل نقاط الزبون، عدّلها من نقاط الولاء'); }
+}
 async function earnPoints(o) {
   const k = phoneIntl(o.phone); if (!LP.on || o.giftFor || o.ptsDone || k.length < 11 || o.status === 'cancelled') return;
   const n = Math.floor(amt(o) * LP.rate); if (n <= 0) return;
@@ -2037,8 +2047,8 @@ function vAudit() {
 }
 
 function vStaff() {
-  return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>`) +
-  `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div><button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></div>
+  return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', isOwner() ? `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>` : '<span class="pill g">إضافة الموظفين وتعديل صلاحياتهم للمالك فقط</span>') +
+  `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div>${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>` : ''}</div>
   <div class="row" style="gap:6px">${ALLP.filter(p => e.perms.includes(p[0])).map(p => `<span class="pill g">${p[1]}</span>`).join('')}</div>${sold ? `<div class="small mute">${sold} طلب كاشير اليوم</div>` : ''}</article>`; }).join('')}</div>`;
 }
 async function createStaffUser(email, pass) {
@@ -2047,6 +2057,7 @@ async function createStaffUser(email, pass) {
   try { const c = await F.createUserWithEmailAndPassword(au2, email, pass); await F.signOut(au2); return c.user.uid; } finally { F.deleteApp(a2).catch(() => {}); }
 }
 function empForm(id) {
+  if (!isOwner()) return toast('إضافة الموظفين وتعديل صلاحياتهم للمالك فقط');
   const e = S.employees.find(x => x.id === id) || {name: '', role: 'cashier', email: '', phone: '', active: true, perms: ROLE_PERMS.cashier};
   sheet(`${sh(id ? 'تعديل موظف' : 'موظف جديد')}<form id="ef" class="sec" novalidate><div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(e.name)}" required></label><label class="f">الجوال<input class="in" name="phone" dir="ltr" value="${esc(e.phone)}"></label></div>
   <div class="grid2"><label class="f">الإيميل (للدخول)<input class="in" name="email" type="email" dir="ltr" value="${esc(e.email)}" ${id ? 'readonly' : ''}></label>${id ? `<div class="f" style="align-self:end"><button type="button" class="btn block" id="resetPw"><i data-lucide="key-round"></i> إرسال رابط تغيير كلمة المرور</button></div>` : '<label class="f">كلمة المرور (6 أحرف أو أكثر)<input class="in" name="pass" type="text" dir="ltr" autocomplete="off"></label>'}</div>
