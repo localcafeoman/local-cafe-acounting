@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797267775';
+import {DICT} from './i18n-dict.js?v=1797268401';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -733,6 +733,7 @@ function totals() {
   const g = cartMeta.gift; const gu = g ? Math.min(g.balance, sub - disc) : 0;
   return {sub, disc, gu, total: sub - disc - gu, couponBlocked: c && sub < (c.min || 0)};
 }
+const posType = () => ck.ptype === 'table' ? 'table' : 'car'; /* the cashier picks car or table */
 const posPay = () => ck.pay === 'card' ? 'card' : 'cash'; /* the cashier takes cash or card only */
 function checkout() {
   if (!cartCount()) return closeSheet();
@@ -748,10 +749,10 @@ function checkout() {
    ${posMode ? '' : '<h3><i data-lucide="user"></i> بياناتك</h3>'}
    ${editing ? `<div class="pill w" style="white-space:normal"><i data-lucide="pencil"></i> تعدّل طلبك رقم ${editing.no}</div>` : ''}
    ${posMode ? '' : `<label class="f"><span>رقم الواتساب <b class="req">*</b></span><input class="in" name="phone" value="${esc(ck.phone)}" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="9XXXXXXX" required></label>`}
-   ${posMode ? '' : `<h3 style="margin-top:6px"><i data-lucide="list-checks"></i> نوع الطلب <b class="req">*</b></h3><div class="payopts" id="otSeg">${oTypes().map(k => `<button type="button" class="payopt ${curType() === k ? 'on' : ''}" data-ot2="${k}"><span class="box">${curType() === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${OTYPE[k][1]}"></i><span class="sp">${OTYPE[k][0]}</span></button>`).join('')}</div>`}
+   ${posMode ? `<h3 style="margin-top:0"><i data-lucide="list-checks"></i> نوع الطلب</h3><div class="payopts" id="ptSeg">${['car', 'table'].map(k => `<button type="button" class="payopt ${posType() === k ? 'on' : ''}" data-pt="${k}"><span class="box">${posType() === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${OTYPE[k][1]}"></i><span class="sp">${OTYPE[k][0]}</span></button>`).join('')}</div>${posType() === 'table' ? `<label class="f"><span>رقم الطاولة <b class="req">*</b></span><input class="in" name="table" value="${esc(ck.table)}" inputmode="numeric" dir="ltr" placeholder="مثال: 5"></label>` : ''}` : `<h3 style="margin-top:6px"><i data-lucide="list-checks"></i> نوع الطلب <b class="req">*</b></h3><div class="payopts" id="otSeg">${oTypes().map(k => `<button type="button" class="payopt ${curType() === k ? 'on' : ''}" data-ot2="${k}"><span class="box">${curType() === k ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${OTYPE[k][1]}"></i><span class="sp">${OTYPE[k][0]}</span></button>`).join('')}</div>`}
    ${!posMode && curType() === 'table' ? `<label class="f"><span>رقم الطاولة <b class="req">*</b></span><input class="in" name="table" value="${esc(ck.table)}" inputmode="numeric" dir="ltr" placeholder="مثال: 5"></label>` : ''}
    ${!posMode && curType() === 'delivery' ? `<label class="f"><span>عنوان التوصيل <b class="req">*</b></span><textarea class="in" name="addr" rows="2" placeholder="المنطقة، الشارع، رقم البيت أو أقرب معلم">${esc(ck.addr)}</textarea></label><button type="button" class="btn block" data-act="my-loc"><i data-lucide="map-pin"></i> ${ck.loc ? 'تم إرفاق موقعك ✓ (اضغط للتحديث)' : 'أرفق موقعي من الخريطة'}</button>` : ''}
-   ${posMode || curType() === 'car' ? `<h3 style="margin-top:6px"><i data-lucide="car"></i> ${cartMeta.gift ? 'سيارتك (اختياري، لو بتنتظر في السيارة)' : 'سيارتك (نوصل الطلب لك)'}</h3>
+   ${(posMode && posType() === 'car') || (!posMode && curType() === 'car') ? `<h3 style="margin-top:6px"><i data-lucide="car"></i> ${cartMeta.gift ? 'سيارتك (اختياري، لو بتنتظر في السيارة)' : 'سيارتك (نوصل الطلب لك)'}</h3>
    <div class="colors" role="radiogroup" aria-label="لون السيارة">${CAR_COLORS.map(([n, c]) => `<button type="button" class="sw ${ck.color === n ? 'on' : ''}" style="background:${c}" data-color="${n}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
    <div class="grid2"><label class="f"><span>نوع السيارة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="type" value="${esc(ck.type)}" placeholder="مثال: لاندكروزر"></label>
    <label class="f"><span>رقم اللوحة ${carReq() || posMode ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>` : ''}
@@ -766,7 +767,7 @@ function checkout() {
    <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع الآن' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
   </form>`, el => {
     const f = $('#ckf', el);
-    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
+    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone ?? ck.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
     f.addEventListener('submit', e => { e.preventDefault(); placeOrder(); });
     const rc = $('#rcpt', el); if (rc) rc.onchange = () => { const fl = rc.files[0]; if (fl) readReceipt(fl, u => { receipt = u; checkout(); }); };
   });
@@ -782,7 +783,8 @@ let placing = false;
 async function placeOrder() {
   if (placing) return;
   const bad = (n, m) => { const i = $(`#ckf [name=${n}]`); if (i) { i.classList.add('bad'); i.focus(); i.addEventListener('input', () => i.classList.remove('bad'), {once: true}); } toast(m); };
-  if (posMode && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
+  if (posMode && posType() === 'car' && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
+  if (posMode && posType() === 'table' && !ck.table.trim()) return bad('table', 'الرجاء إدخال رقم الطاولة');
   if (closedMsg()) { closeSheet(); return toast(closedMsg()); }
   if (!posMode) {
     if (phoneIntl(ck.phone).length < 11) return bad('phone', ck.phone.trim() ? 'الرجاء إدخال رقم واتساب صحيح' : 'الرجاء إدخال رقم الواتساب');
@@ -796,8 +798,9 @@ async function placeOrder() {
   const gone = cart.find(l => isOut(S.products.find(x => x.id === l.pid))); if (gone) { toast(`«${gone.name}» نفد اليوم، شيله من السلة`); return; }
   const t = totals(); const pay = posMode ? posPay() : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
-  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: posMode || curType() === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
+  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: (posMode ? posType() : curType()) === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
   o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = false; /* cash, card and bank stay unpaid until staff tap «استلمت المبلغ» or deliver the order */ if (!posMode && pay === 'bank') o.rcpt = true;
+  if (posMode) { o.otype = posType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); }
   if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
   placing = true;
   if (editing && !posMode) {
@@ -816,6 +819,7 @@ async function placeOrder() {
     if (posMode) audit('إضافة', 'طلب #' + o.no + ' (كاشير)', o.total);
     if (coupon) F.updateDoc(F.doc(db, 'coupons', coupon.code), {used: F.increment(1)}).catch(() => {});
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
+    if (posMode) ck.table = '';
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; receipt = ''; closeSheet();
     try { const mine = JSON.parse(localStorage.getItem('lc.mine') || '[]'); mine.push(ref.id); localStorage.setItem('lc.mine', JSON.stringify(mine.slice(-10))); } catch (e) {}
     if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { myAdd(ref.id, o.no); go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
@@ -2226,7 +2230,7 @@ function afterStaff(r) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
+  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
   if (d.land) return landPick(d.land);
@@ -2238,6 +2242,7 @@ document.addEventListener('click', e => {
   if (d.cat) { const sec = $('#sec-' + CSS.escape(d.cat)); if (sec) scrollTo({top: sec.getBoundingClientRect().top + scrollY - 70, behavior: 'smooth'}); return; }
   if (d.copy) return copy(d.copy);
   if (d.color) { ck.color = d.color; document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s === t)); return; }
+  if (d.pt) { ck.ptype = d.pt; checkout(); return; }
   if (d.ot2) { ck.otype = d.ot2; try { localStorage.setItem('lc.otype', d.ot2); } catch (e) {} checkout(); return; }
   if (d.cpay) { ck.cpay = d.cpay; try { localStorage.setItem('lc.cpay', d.cpay); } catch (e) {} document.querySelectorAll('#cpaySeg button').forEach(b => b.classList.toggle('on', b === t)); checkout(); return; }
   if (d.pay) { ck.pay = d.pay; checkout(); return; }
