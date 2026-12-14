@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797270771';
+import {DICT} from './i18n-dict.js?v=1797284305';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,8 +19,10 @@ const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); const f = x =>
 const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '');
 /* Colour picker for Settings: ready swatches, a hex code box, and the phone's own picker for any other colour. */
 const SWATCH = ['#930918', '#b3121f', '#6b3416', '#8a5a3b', '#b8862b', '#5b6b2e', '#2f6b4f', '#1f6f78', '#2e6e9e', '#1f3a5f', '#5b3a7a', '#222222'];
-const clrPick = (n, label, v) => `<div class="f cpick" data-n="${n}"><span>${label}</span><input type="hidden" name="${n}" value="${v}">
-  <div class="cp-sw">${SWATCH.map(c => `<button type="button" class="cp-s ${c === v.toLowerCase() ? 'on' : ''}" style="--c:${c}" data-act="clr" data-n="${n}" data-v="${c}" aria-label="${c}"></button>`).join('')}</div>
+/* Light colours first: gift card text sits on a dark background by default. */
+const GIFT_SW = ['#f6ecd6', '#ffffff', '#d4af37', '#ffd166', '#f4c2c2', '#bfe3ff', '#1f3a5f', '#0f2a44', '#222222', '#6b3a1e', '#930918', '#2e6b4f'];
+const clrPick = (n, label, v, sw = SWATCH) => `<div class="f cpick" data-n="${n}"><span>${label}</span><input type="hidden" name="${n}" value="${v}">
+  <div class="cp-sw">${sw.map(c => `<button type="button" class="cp-s ${c === v.toLowerCase() ? 'on' : ''}" style="--c:${c}" data-act="clr" data-n="${n}" data-v="${c}" aria-label="${c}"></button>`).join('')}</div>
   <div class="cp-row"><span class="cp-prev" style="background:${v}"></span><input class="in cp-hex" dir="ltr" maxlength="7" value="${v.toUpperCase()}" aria-label="كود اللون" spellcheck="false"><label class="btn sm cp-more"><i data-lucide="palette"></i> لون آخر<input type="color" class="cp-nat" value="${v}"></label></div></div>`;
 function setClr(n, v, fromHex) { v = v.toLowerCase(); const w = document.querySelector(`.cpick[data-n="${n}"]`); if (!w || !isHex(v)) return; thEdit[n] = v;
   $(`input[name="${n}"]`, w).value = v; $('.cp-prev', w).style.background = v; $('.cp-nat', w).value = v; if (!fromHex) $('.cp-hex', w).value = v.toUpperCase();
@@ -42,8 +44,12 @@ function applyTheme() {
 /* The app's logo (Settings › الهوية والألوان), else Local Cafe's file. */
 function LOGO() { return (typeof S !== 'undefined' && S.brand?.appLogo) || 'logo-green.png'; }
 /* Gift card background + logo live in settings/gift (opened only when a gift card is shown). */
-let giftLookP = null; const giftLookData = {};
-function giftLookReady() { return giftLookP ||= new Promise(res => { let first = true; F.onSnapshot(F.doc(db, 'settings', 'gift'), d => { Object.assign(giftLookData, {bg: '', logo: ''}, d.data() || {}); if (first) { first = false; res(); } else soon(); }, () => res()); }); }
+let giftLookP = null; const giftLookData = {bg: '', logo: '', ink: ''}; /* ink = colour of all text on the card ('' = cream) */
+/* The café's own gift card look is cached on the device, so a card never shows the default look first. */
+try { Object.assign(giftLookData, JSON.parse(localStorage.getItem('lc.giftlook') || '{}')); } catch (e) {}
+/* Cards already on screen (e.g. an open share sheet) get the look as soon as it arrives. */
+function giftPaint() { document.querySelectorAll('.giftcard').forEach(c => { c.style.backgroundImage = giftLookData.bg ? `url('${giftLookData.bg}')` : ''; c.style.color = giftLookData.ink || ''; const l = c.querySelector('.gc-logo'); const src = giftLookData.logo || 'logo-cream.png'; if (l && l.getAttribute('src') !== src) l.src = src; }); }
+function giftLookReady() { return giftLookP ||= new Promise(res => { let first = true; F.onSnapshot(F.doc(db, 'settings', 'gift'), d => { if (!(d.metadata.fromCache && !d.exists())) { const x = d.data() || {}; Object.assign(giftLookData, {bg: x.bg || '', logo: x.logo || '', ink: x.ink || ''}); try { localStorage.setItem('lc.giftlook', JSON.stringify({bg: giftLookData.bg, logo: giftLookData.logo, ink: giftLookData.ink})); } catch (e) { localStorage.removeItem('lc.giftlook'); } giftPaint(); } if (first) { first = false; res(); } else soon(); }, () => res()); }); }
 function giftLook() { if (!giftLookP) giftLookReady().then(() => soon()); return giftLookData; }
 function cafeName() { return (typeof S !== 'undefined' && S.settings.name) || 'Local Cafe'; }
 const pad = n => String(n).padStart(2, '0');
@@ -268,6 +274,7 @@ function startStaff() {
   setTimeout(rest, ['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos', 'reports'].some(can) ? 2500 : 0);
 }
 function startRest() {
+  if (can('gifts') || can('pos') || can('orders')) giftLookReady(); /* load the gift card look early */
   if (!me) return;
   if (can('purchases') || can('dashboard') || can('reports')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers') || can('reports')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
@@ -1143,7 +1150,7 @@ function giftShare(g) {
 }
 const giftItemsText = g => g.items?.length ? g.items.map(i => `${i.qty}× ${i.name}`).join('، ') : `${omr(g.balance ?? g.amount)} ${cur()}`;
 const giftDead = g => g && (g.status === 'refunded' || (g.status === 'active' && !(g.balance > 0)));
-const giftCardHTML = g => { const t = giftItemsText(g); return `<div class="giftcard${giftDead(g) ? ' used' : ''}"${giftLook().bg ? ` style="background-image:url('${giftLook().bg}')"` : ''}><img class="gc-logo" src="${giftLook().logo || 'logo-cream.png'}" alt=""><span class="gc-tag">بطاقة هدية</span>
+const giftCardHTML = g => { const t = giftItemsText(g); const gl = giftLook(), st = (gl.bg ? `background-image:url('${gl.bg}');` : '') + (gl.ink ? `color:${gl.ink};` : ''); return `<div class="giftcard${giftDead(g) ? ' used' : ''}"${st ? ` style="${st}"` : ''}><img class="gc-logo" src="${giftLook().logo || 'logo-cream.png'}" alt=""><span class="gc-tag">بطاقة هدية</span>
   <div class="gc-main"><div class="gc-to">${esc(g.to)}</div><div class="gc-items ${t.length > 40 ? 'xs' : t.length > 18 ? 'sm' : ''}">${esc(t)}</div></div>
   <div class="gc-msg">${esc(g.msg || 'قهوتك علينا ☕')}</div><span class="gc-cl">الكود</span><b class="gc-code">${esc(g.code)}</b><span class="gc-qr" data-gqr="${esc(g.code)}"></span>${giftDead(g) ? `<span class="gc-stamp">${g.status === 'refunded' ? 'مسترجعة' : 'مستخدمة'}<small>غير صالحة</small></span>` : ''}</div>`; };
 /* Fill every gift-card QR on the page (it opens the gift link, so staff can scan it). */
@@ -1156,7 +1163,7 @@ async function giftImage(g) {
   const W = 1581, H = 995, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const x = cv.getContext('2d');
   if (bg) x.drawImage(bg, 0, 0, W, H); else { x.fillStyle = '#0f3558'; x.fillRect(0, 0, W, H); }
   if (logo) { const lw = W * .29; x.drawImage(logo, W - W * .064 - lw, H * .062, lw, lw * logo.height / logo.width); }
-  const F = (w, px) => `${w} ${px}px "IBM Plex Sans Arabic", sans-serif`; x.fillStyle = '#f6ecd6'; x.direction = 'rtl'; x.textBaseline = 'middle';
+  const F = (w, px) => `${w} ${px}px "IBM Plex Sans Arabic", sans-serif`; x.fillStyle = giftLook().ink || '#f6ecd6'; x.direction = 'rtl'; x.textBaseline = 'middle';
   x.font = F(700, 46); x.textAlign = 'center'; x.fillText('بطاقة هدية', W * (.22 + .086), H * .118);
   const R = W * (1 - .056), maxW = W * .58, t = giftItemsText(g); const size = t.length > 40 ? 41 : t.length > 18 ? 54 : 74;
   x.font = F(800, size); x.textAlign = 'right'; const lines = []; let line = '';
@@ -2160,6 +2167,7 @@ function vSettings() {
   <div class="brand-prev"><span class="ph">${thEdit.appLogo ?? S.brand?.appLogo ? `<img src="${thEdit.appLogo ?? S.brand.appLogo}" alt="">` : `<img src="logo-green.png" alt="">`}</span><span class="sp"><b>شعار التطبيق</b> <span class="mute small">(المنيو، الدخول، الفاتورة)</span><br><label class="btn sm"><i data-lucide="upload"></i> تغيير<input type="file" accept="image/*" id="thLogo" hidden></label></span></div>
   <div class="brand-prev"><span class="ph">${thEdit.gbg ?? giftLook().bg ? `<img src="${thEdit.gbg ?? giftLook().bg}" alt="">` : '<img src="gift-bg.jpg" alt="">'}</span><span class="sp"><b>خلفية بطاقة الهدية</b><br><label class="btn sm"><i data-lucide="upload"></i> تغيير<input type="file" accept="image/*" id="thGbg" hidden></label></span></div>
   <div class="brand-prev"><span class="ph" style="background:#0f3558">${thEdit.glogo ?? giftLook().logo ? `<img src="${thEdit.glogo ?? giftLook().logo}" alt="">` : '<img src="logo-cream.png" alt="">'}</span><span class="sp"><b>شعار بطاقة الهدية</b> <span class="mute small">(فاتح، يطلع فوق الخلفية)</span><br><label class="btn sm"><i data-lucide="upload"></i> تغيير<input type="file" accept="image/*" id="thGlogo" hidden></label></span></div>
+  ${clrPick('gink', 'لون خط بطاقة الهدية', thEdit.gink ?? (giftLook().ink || '#f6ecd6'), GIFT_SW)}
   <div class="grid2"><label class="f">العملة<select class="in" name="cur">${CURS.map(([k, sym, dec, n]) => `<option value="${k}" ${(st.cur || 'ر.ع') === sym ? 'selected' : ''}>${n} (${sym})</option>`).join('')}</select></label>
   <label class="f">المنطقة الزمنية<select class="in" name="tz">${TZS.map(([z, off, n]) => `<option value="${z}" ${(st.tz || 'Asia/Muscat') === z ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
   <p class="mute small" style="margin:0">الدفع أونلاين (أموال باي) بالريال العماني فقط.</p>
@@ -2227,7 +2235,7 @@ function afterStaff(r) {
       const theme = d.pri === '#2e6e9e' && d.acc === '#1f3a5f' ? {} : {pri: d.pri, acc: d.acc};
       try {
         if ('appLogo' in thEdit) { const b = {...S.brand, appLogo: thEdit.appLogo}; await F.setDoc(F.doc(db, 'settings', 'brand'), b); S.brand = b; saveBrand(); }
-        if ('gbg' in thEdit || 'glogo' in thEdit) await F.setDoc(F.doc(db, 'settings', 'gift'), {bg: thEdit.gbg ?? giftLook().bg ?? '', logo: thEdit.glogo ?? giftLook().logo ?? ''});
+        if ('gbg' in thEdit || 'glogo' in thEdit || 'gink' in thEdit) await F.setDoc(F.doc(db, 'settings', 'gift'), {bg: thEdit.gbg ?? giftLook().bg ?? '', logo: thEdit.glogo ?? giftLook().logo ?? '', ink: thEdit.gink ?? giftLook().ink ?? ''});
         thEdit = {}; await put('settings', 'main', {theme, cur: c[1], dec: c[2], tz: z[0], tzOff: z[1]}); toast('تم الحفظ'); render();
       } catch (er) { fail(er); } };
   }
