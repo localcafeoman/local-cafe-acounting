@@ -195,6 +195,10 @@ service cloud.firestore {
     match /porders/{id} {
       allow read, write: if can('purchases');
     }
+    match /expenses/{id} {
+      allow read: if can('finance') || can('reports');
+      allow write: if can('finance');
+    }
     match /purchases/{id} {
       allow read: if can('purchases') || can('dashboard') || can('reports');
       allow write: if can('purchases');

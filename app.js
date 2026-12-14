@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797213512';
+import {DICT} from './i18n-dict.js?v=1797216911';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -103,11 +103,11 @@ const XAFTER = {cost: 'products'}; const ALLP = PERMS.flatMap(p => [p, ...XPERMS
 const SUB = {
   sales: [['sales', 'فواتير المبيعات', 'file-text']],
   purchases: [['purchases', 'فواتير المشتريات', 'file-text'], ['porders', 'أوامر الشراء', 'clipboard-list']],
-  finance: [['finance', 'الخزائن والبنوك', 'banknote']],
+  finance: [['finance', 'الخزائن والبنوك', 'banknote'], ['expenses', 'المصاريف', 'receipt']],
   customers: [['customers', 'قائمة العملاء', 'users'], ['loyalty', 'نقاط الولاء', 'star'], ['coupons', 'الكوبونات', 'ticket-percent'], ['ratings', 'التقييمات', 'smile']],
   products: [['products', 'الأصناف والأقسام', 'list'], ['!cat-new', 'إضافة قسم', 'folder-plus'], ['!prod-new', 'إضافة صنف', 'plus']],
   staff: [['staff', 'صلاحيات الموظفين', 'user-cog'], ['audit', 'سجل العمليات', 'history']]};
-const ROUTE_PERM = {porders: 'purchases', loyalty: 'customers', ratings: 'owner-only'}; /* owner-only: no staff role has it, the owner passes every check */
+const ROUTE_PERM = {expenses: 'finance', porders: 'purchases', loyalty: 'customers', ratings: 'owner-only'}; /* owner-only: no staff role has it, the owner passes every check */
 const subOk = x => x[0][0] === '!' || can(ROUTE_PERM[x[0]] || x[0]);
 const openGrp = new Set(), closedGrp = new Set(); let drawer = false;
 const subLink = (r, [k, n, ic]) => k[0] === '!' ? `<a href="javascript:void 0" class="sub" data-act="${k.slice(1)}"><i data-lucide="${ic}"></i>${n}</a>` : `<a href="#${k}" class="sub ${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}</a>`;
@@ -157,7 +157,7 @@ const CUST = /^#(menu|track-|gift-|coupon-)/.test(location.hash);
 try { db = CUST ? F.initializeFirestore(fbApp, {}) : F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
 if (firebaseConfig.emulator) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة توصلك لين سيارتك', vat: 5, msgNew: 'هلا {name} 👋 استلمنا طلبك رقم {no} وجاري تحضيره ☕', msgReady: 'طلبك رقم {no} جاهز وفي الطريق لسيارتك ({car}) 🚗', loyalty: 6, payOnline: false, best: []};
-let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], employees: [], coupons: [], gifts: [], closes: [], ratings: [], track: {}, dayCache: {}, rangeCache: {}};
+let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], expenses: [], employees: [], coupons: [], gifts: [], closes: [], ratings: [], track: {}, dayCache: {}, rangeCache: {}};
 let ready = {menu: false, auth: false, setup: null};
 const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' ? 'لا توجد صلاحية لهذا الإجراء' : 'تعذّر الحفظ، تحقق من الاتصال'); };
 /* Audit log (سجل العمليات): every staff change is written once and can never be edited or deleted. */
@@ -277,9 +277,10 @@ function startRest() {
   if (can('sales') || can('reports')) unsubs.push(listen('closes', F.collection(db, 'closes')));
   if (['finance', 'sales', 'purchases', 'reports'].some(can)) { unsubs.push(listen('accounts', F.collection(db, 'accounts'))); unsubs.push(listen('txns', F.collection(db, 'txns'))); }
   if (can('purchases')) unsubs.push(listen('porders', F.collection(db, 'porders')));
+  if (can('finance') || can('reports')) unsubs.push(listen('expenses', F.collection(db, 'expenses')));
   if (me?.role === 'owner') unsubs.push(listen('ratings', F.query(F.collection(db, 'ratings'), F.orderBy('at', 'desc'), F.limit(300))));
 }
-function stopStaff() { staffGen++; unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
+function stopStaff() { staffGen++; unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], expenses: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
 
 /* ---------- auth ---------- */
 let me = null; let meUnsub = null;
@@ -501,7 +502,7 @@ function install() {
 }
 
 /* ---------- routing ---------- */
-const staffRoutes = ['ratings', 'dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'audit', 'settings', 'more'];
+const staffRoutes = ['ratings', 'dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'expenses', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'audit', 'settings', 'more'];
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 /* Staff alerts (sound + toast) only on staff screens: a staff browser that opens the customer menu or a track page stays quiet. */
 const onCustPage = () => /^(menu|track-|gift-|coupon-)/.test(route());
@@ -1251,7 +1252,7 @@ function renderStaff(r) {
   const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos' && !(p[0] === 'coupons' && can('customers')));
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
-  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, more: vMore}[r]();
+  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, expenses: vExpenses, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, more: vMore}[r]();
   APP.html = `<div class="shell"><aside class="side"><img src="${LOGO()}" alt=""><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}${k === 'gifts' && pendingGifts().length ? `<span class="badge">${pendingGifts().length}</span>` : ''}</a>`).join('')}
    <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
@@ -1531,10 +1532,13 @@ const REPF = {
     const t2 = (title, list) => `<h3>${title}</h3>` + tbl([title === 'حسب التصنيف' ? 'التصنيف' : 'المورد', 'الفواتير', 'المبلغ', 'منها ضريبة'], list.map(([k, x]) => [k, {h: String(x.n), t: x.n}, r3(x.a), r3(x.v)]), ['الإجمالي', String(ps.length), tot, vt]);
     return krow([['إجمالي المشتريات', tot, `${ps.length} فاتورة`, 1], ['ضريبة المشتريات', vt], ['مدفوعة', r3(tot - unpaid)], ['آجل (غير مدفوعة)', unpaid]]) + t2('حسب التصنيف', by(p => p.cat)) + t2('حسب المورد', by(p => p.supplier)) +
       `<h3>الفواتير</h3>` + tbl(['التاريخ', 'المورد', 'التصنيف', 'المبلغ', 'الدفع من'], ps.slice().sort((a, b) => b.at - a.at).map(p => [dayKey(p.at), p.supplier, p.cat, +p.amount, accName(p.acc) || 'آجل']), ['الإجمالي', '', '', tot, '']); },
-  pl(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pTot = r3(ps.reduce((a, p) => a + +p.amount, 0)), pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0)); const exp = r3(pTot - pV); const profit = r3(st.exVat - exp);
-    return krow([['صافي الربح', profit, profit >= 0 ? 'ربح' : 'خسارة', 1], ['المبيعات بدون ضريبة', st.exVat], ['المصاريف بدون ضريبة', exp]]) +
-      tbl(['البند', 'المبلغ'], [['صافي المبيعات (شامل الضريبة)', st.net], ['ناقص: ضريبة المبيعات', -st.vat], [{h: '<b>المبيعات بدون ضريبة</b>', t: 'المبيعات بدون ضريبة'}, st.exVat], ['المشتريات والمصاريف (شامل الضريبة)', -pTot], ['يُسترد: ضريبة المشتريات', pV], [{h: '<b>المصاريف بدون ضريبة</b>', t: 'المصاريف بدون ضريبة'}, -exp]], ['صافي الربح', profit]) +
-      `<p class="small mute">طريقة الحساب: المبيعات بدون ضريبة ناقص كل فواتير المشتريات والمصاريف بدون ضريبة في نفس الفترة.${can('cost') ? ` للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف = ${omr(st.cost)} ${cur()}، والربح الإجمالي على الأصناف = ${omr(r3(st.exVat - st.cost))} ${cur()}.` : ''}</p>`; },
+  pl(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pTot = r3(ps.reduce((a, p) => a + +p.amount, 0)), pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0)); const pEx = r3(pTot - pV);
+    const xs = S.expenses.filter(x => inSpan(x.at, rp.from, rp.to)); const xTot = r3(xs.reduce((a, x) => a + +x.amount, 0)), xV = r3(xs.reduce((a, x) => a + vatOf(+x.amount, x.vat), 0)); const xEx = r3(xTot - xV);
+    const gross = r3(st.exVat - pEx), profit = r3(gross - xEx);
+    const byCat = {}; xs.forEach(x => byCat[x.cat] = r3((byCat[x.cat] || 0) + +x.amount - vatOf(+x.amount, x.vat)));
+    return krow([['صافي الربح', profit, profit >= 0 ? 'ربح' : 'خسارة', 1], ['المبيعات بدون ضريبة', st.exVat], ['المشتريات بدون ضريبة', pEx], ['المصاريف بدون ضريبة', xEx]]) +
+      tbl(['البند', 'المبلغ'], [['صافي المبيعات (شامل الضريبة)', st.net], ['ناقص: ضريبة المبيعات', -st.vat], [{h: '<b>المبيعات بدون ضريبة</b>', t: 'المبيعات بدون ضريبة'}, st.exVat], ['فواتير المشتريات بدون ضريبة', -pEx], [{h: '<b>الربح بعد المشتريات</b>', t: 'الربح بعد المشتريات'}, gross], ...Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => ['مصروف: ' + k, -v]), [{h: '<b>المصاريف بدون ضريبة</b>', t: 'المصاريف بدون ضريبة'}, -xEx]], ['صافي الربح', profit]) +
+      `<p class="small mute">طريقة الحساب: المبيعات بدون ضريبة، ناقص فواتير المشتريات، ناقص المصاريف (إيجار، رواتب، فواتير…)، كلها بدون ضريبة وفي نفس الفترة.${can('cost') ? ` للعلم: تكلفة الأصناف المباعة حسب التكلفة المسجلة لكل صنف = ${omr(st.cost)} ${cur()}، والربح الإجمالي على الأصناف = ${omr(r3(st.exVat - st.cost))} ${cur()}.` : ''}</p>`; },
   vat(os) { const st = salesStats(os); const ps = S.purchases.filter(p => inSpan(p.at, rp.from, rp.to)); const pV = r3(ps.reduce((a, p) => a + vatOf(+p.amount, p.vat), 0));
     return krow([['الضريبة المستحقة', r3(st.vat - pV), 'ضريبة المبيعات ناقص ضريبة المشتريات', 1], ['ضريبة المبيعات', st.vat], ['ضريبة المشتريات', pV]]) + tbl(['البند', 'المبلغ الخاضع', 'الضريبة'], [['المبيعات', st.exVat, st.vat], ['المشتريات', r3(ps.filter(p => p.vat).reduce((a, p) => a + +p.amount, 0) - pV), pV]], ['المستحق', '', r3(st.vat - pV)]); },
   accounts() { const a0 = rp.from ? dayStart(rp.from) : 0, b0 = dayStart(rp.to) + 864e5;
@@ -1578,6 +1582,43 @@ function exportCSV() {
 }
 
 /* ---------- purchases ---------- */
+/* ---------- expenses (المالية › المصاريف) ----------
+   Running costs that are not stock purchases: rent, salaries, bills… expenses/{id} {at, cat, desc, amount, vat, acc, by}.
+   Paid from a cash box or bank → a txn 'exp-<id>' takes it off that balance. The P&L report subtracts them. */
+const EXP_CATS = ['إيجار', 'رواتب', 'كهرباء وماء', 'إنترنت واتصالات', 'صيانة', 'تسويق وإعلانات', 'اشتراكات وبرامج', 'رسوم بنكية', 'نقل ومواصلات', 'أخرى'];
+let expMonth = '';
+function vExpenses() {
+  const now = dayKey(Date.now()).slice(0, 7); const mk = expMonth || now;
+  const all = S.expenses.slice().sort((a, b) => b.at - a.at);
+  const list = all.filter(x => dayKey(x.at).startsWith(mk)); const tot = list.reduce((a, x) => a + +x.amount, 0);
+  const byCat = {}; list.forEach(x => byCat[x.cat] = (byCat[x.cat] || 0) + +x.amount);
+  const months = [...new Set([now, ...all.map(x => dayKey(x.at).slice(0, 7))])].sort().reverse();
+  const mName = k => new Date(k + '-15T12:00').toLocaleDateString(LOC(), {month: 'long', year: 'numeric'});
+  return PH('المصاريف', 'الإيجار والرواتب والفواتير وكل مصاريف التشغيل، عشان يطلع الربح الصافي في التقارير', `<button class="btn pri" data-act="exp-new"><i data-lucide="plus"></i> مصروف جديد</button>`) +
+  `<div class="row" style="margin-bottom:12px"><label class="f" style="min-width:200px">الشهر<select class="in" id="expM">${months.map(k => `<option value="${k}" ${k === mk ? 'selected' : ''}>${esc(mName(k))}</option>`).join('')}</select></label></div>
+  <div class="kpis"><div class="card kpi hi"><span class="l"><i data-lucide="receipt"></i> مصاريف الشهر</span><span class="v">${omr(tot)}<small>${cur()}</small></span><span class="small" style="color:#dbeaf6">${list.length} مصروف</span></div>${Object.entries(byCat).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `<div class="card kpi"><span class="l"><i data-lucide="tag"></i> ${esc(k)}</span><span class="v">${omr(v)}<small>${cur()}</small></span></div>`).join('')}</div>
+  <div class="card">${list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>التاريخ</th><th>النوع</th><th>التفاصيل</th><th class="n">المبلغ</th><th></th></tr></thead><tbody>${list.map(x => `<tr><td>${fmtDate(x.at)}</td><td><span class="pill g">${esc(x.cat)}</span></td><td>${esc(x.desc || '')}</td><td class="n">${money(x.amount)}<div class="small mute">${x.acc ? esc(accName(x.acc)) : 'لم يُدفع بعد'}</div></td><td class="n"><button class="btn sm icon ghost" data-exp="${x.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">لا توجد مصاريف في هذا الشهر</div>'}</div>`;
+}
+function expForm(id) {
+  const x = S.expenses.find(e => e.id === id) || {at: Date.now(), cat: EXP_CATS[0], desc: '', amount: '', vat: false, acc: S.accounts.find(a => a.active !== false)?.id || ''};
+  const cats = [...new Set([...EXP_CATS, ...S.expenses.map(e => e.cat)])];
+  sheet(`${sh(id ? 'تعديل مصروف' : 'مصروف جديد')}<form id="xf" class="sec" novalidate><datalist id="xcats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="xchips">${EXP_CATS.map(c => `<button type="button" class="chip ${c === x.cat ? 'on' : ''}" data-xc="${esc(c)}">${esc(c)}</button>`).join('')}</div>
+  <div class="grid2"><label class="f">النوع<input class="in" name="cat" list="xcats" value="${esc(x.cat)}" required></label><label class="f">التاريخ<input class="in" type="date" name="date" value="${dayKey(x.at)}"></label></div>
+  <div class="grid2"><label class="f">المبلغ (${cur()})<input class="in" name="amount" inputmode="decimal" dir="ltr" value="${esc(x.amount)}" required></label><label class="f">الدفع من<select class="in" name="acc"><option value="">لم يُدفع بعد</option>${S.accounts.filter(a => a.active !== false || a.id === x.acc).map(a => `<option value="${a.id}" ${a.id === x.acc ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label></div>
+  <label class="f">التفاصيل (اختياري)<input class="in" name="desc" value="${esc(x.desc || '')}" placeholder="إيجار شهر ديسمبر"></label>
+  <label class="chk"><input type="checkbox" name="vat" ${x.vat ? 'checked' : ''}> المبلغ يشمل ضريبة ${esc(S.settings.vat)}% (فاتورة ضريبية)</label>
+  <div class="row"><button class="btn pri sp"><i data-lucide="check"></i> حفظ</button>${id ? `<button type="button" class="btn" data-del-exp="${id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
+    $('.xchips', el).onclick = e => { const b = e.target.closest('[data-xc]'); if (!b) return; $('#xf', el).cat.value = b.dataset.xc; el.querySelectorAll('[data-xc]').forEach(c => c.classList.toggle('on', c === b)); };
+    $('#xf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const amt = +parseFloat(String(d.amount).replace(/[^\d.]/g, '')).toFixed(3);
+      if (!d.cat.trim() || !(amt > 0)) return toast('اكتب نوع المصروف والمبلغ');
+      const rec = {at: new Date(d.date + 'T12:00').getTime(), cat: d.cat.trim(), desc: d.desc.trim(), amount: amt, vat: !!d.vat, acc: d.acc || '', by: x.by || me.name};
+      const xid = x.id || uid(); put('expenses', xid, rec);
+      if (rec.acc) put('txns', 'exp-' + xid, {at: rec.at, acc: rec.acc, amount: -amt, kind: 'expense', note: `مصروف: ${rec.cat}${rec.desc ? ' · ' + rec.desc : ''}`, by: me.name}); else if (x.acc) remove('txns', 'exp-' + xid);
+      closeSheet(); toast('تم الحفظ'); };
+    const del = $('[data-del-exp]', el); if (del) del.onclick = () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.classList.add('acc'); del.textContent = 'اضغط مرة ثانية للحذف'; return; } remove('expenses', id); if (x.acc) remove('txns', 'exp-' + id); closeSheet(); toast('تم الحذف'); };
+  });
+}
 function vPurchases() {
   const m = new Date(); const mk = `${m.getFullYear()}-${pad(m.getMonth() + 1)}`;
   const list = S.purchases.slice().sort((a, b) => b.at - a.at);
@@ -1647,7 +1688,7 @@ function poReceive(id) {
 const accName = id => S.accounts.find(a => a.id === id)?.name || '—';
 const accBal = a => +((+a.opening || 0) + S.txns.filter(t => t.acc === a.id).reduce((x, t) => x + t.amount, 0)).toFixed(3);
 const accOpts = type => { const l = S.accounts.filter(a => a.active !== false).sort((a, b) => (b.type === type) - (a.type === type)); return `<option value="">لا تسجّل</option>` + l.map((a, i) => `<option value="${a.id}" ${i === 0 && a.type === type ? 'selected' : ''}>${esc(a.name)}</option>`).join(''); };
-const TX_KIND = {deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل', close: 'إقفال يومي', purchase: 'فاتورة شراء', opening: 'رصيد افتتاحي'};
+const TX_KIND = {deposit: 'إيداع', withdraw: 'سحب', transfer: 'تحويل', close: 'إقفال يومي', purchase: 'فاتورة شراء', expense: 'مصروف', opening: 'رصيد افتتاحي'};
 function vFinance() {
   const acc = S.accounts.slice().sort((a, b) => (a.type > b.type) - (a.type < b.type) || a.at - b.at);
   const tot = t => acc.filter(a => a.type === t).reduce((x, a) => x + accBal(a), 0);
@@ -2099,6 +2140,7 @@ function afterStaff(r) {
   labelTables();
   if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => { audit('تعديل', 'إعدادات نقاط الولاء'); toast('تم الحفظ'); }).catch(fail); };
   if (r === 'dashboard') drawChart();
+  if (r === 'expenses' && $('#expM')) $('#expM').onchange = e => { expMonth = e.target.value; render(); };
   if (r === 'settings' && $('#otf')) $('#otf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {oCar: !!d.oCar, oTable: !!d.oTable, oDelivery: !!d.oDelivery}; if (!v.oCar && !v.oTable && !v.oDelivery) return toast('فعّل نوع طلب واحد على الأقل'); const ll = parseLL(d.cafeLoc || ''); if ((d.cafeLoc || '').trim() && !ll) return toast('ما قدرت أقرأ موقع المقهى، اكتبه كذا: 23.5880, 58.3829'); v.cafeLoc = ll || null; put('settings', 'main', v).then(() => toast('تم الحفظ')); };
   if (r === 'settings' && $('#rmf')) $('#rmf').onsubmit = async e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
     const okMail = x => /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(x); const to = d.to.split(/[,،\s]+/).map(x => x.trim()).filter(Boolean);
@@ -2170,6 +2212,7 @@ document.addEventListener('click', e => {
   if (d.of) { ordFilter = d.of; return render(); }
   if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now(), ...(d.to === 'delivered' && needPay(o) ? {paid: true, paidAt: Date.now()} : {})}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
   if (d.pur) return purForm(d.pur);
+  if (d.exp) return expForm(d.exp);
   if (d.prod) return prodForm(d.prod);
   if (d.cpn) return cpnForm(d.cpn);
   if (d.cpnShare) return cpnShare(d.cpnShare);
@@ -2178,7 +2221,7 @@ document.addEventListener('click', e => {
   if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
-    'pur-new': () => purForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
+    'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');
