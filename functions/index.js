@@ -73,8 +73,8 @@ async function amountOf(o) {
     const p = (await db.doc('products/' + i.pid).get()).data();
     if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op) || !okQty(i.qty)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
     if (p.soldOut && p.soldOut === new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409});
-    /* daily quantity: what staff screens counted today plus this order must stay within dq */
-    if (+p.dq > 0) { const d = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); const used = p.sold && p.sold.d === d ? +p.sold.n || 0 : 0; const want = items.filter(x => x.pid === i.pid).reduce((a, x) => a + (+x.qty || 0), 0); if (used + want > +p.dq) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409}); }
+    /* stock: what staff screens counted since the quantity was set, plus this order, must stay within dq */
+    if (p.dq !== undefined && p.dq !== null && p.dq !== '') { const used = p.sold && p.sold.at === p.dqAt ? +p.sold.n || 0 : 0; const want = items.filter(x => x.pid === i.pid).reduce((a, x) => a + (+x.qty || 0), 0); if (used + want > +p.dq) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409}); }
     sub += +i.price * +i.qty;
   }
   const disc = Math.min(sub, Math.max(0, +o.disc || 0));

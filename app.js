@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797269261';
+import {DICT} from './i18n-dict.js?v=1797269741';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -553,22 +553,26 @@ const cartSum = () => cart.reduce((a, i) => a + i.qty * i.price, 0);
 let bump = false;
 /* «نفد اليوم»: a product marked sold out for today (Oman date). It comes back on its own the next day. */
 const omToday = () => new Date(Date.now() + tzOff()).toISOString().slice(0, 10);
-const soldToday = p => p?.sold?.d === omToday() ? +p.sold.n || 0 : 0;
-const leftOf = p => +p?.dq > 0 ? Math.max(0, +p.dq - soldToday(p)) : Infinity; /* daily quantity left; no dq = no limit */
+/* Stock: p.dq = quantity set by the owner at p.dqAt (missing = no limit, 0 = unavailable). Orders since then lower it. */
+const hasQty = p => p?.dq !== undefined && p?.dq !== null && p?.dq !== '';
+const soldSince = p => p?.sold?.at === p?.dqAt ? +p.sold.n || 0 : 0;
+const leftOf = p => hasQty(p) ? Math.max(0, +p.dq - soldSince(p)) : Infinity;
 const isOut = p => !!p && (p.soldOut === omToday() || leftOf(p) <= 0);
 const OUT_TXT = 'غير متوفر';
-/* Staff screens count today's orders per item and write products/{id}.sold = {d, n}, so the menu shows «غير متوفر»
-   once the daily quantity (dq) is used up. Same value from every device, so it is safe to run everywhere. */
+/* Staff screens count the orders since the quantity was set and write products/{id}.sold = {at: dqAt, n}, so the menu
+   shows «غير متوفر» once the quantity is used up. Same value from every device, so it is safe to run everywhere. */
 let soldT = 0;
 function syncSold() { clearTimeout(soldT); soldT = setTimeout(() => {
-  if (!me || !(can('orders') || can('pos')) || !S.products.some(p => +p.dq > 0)) return;
-  const d = omToday(), a = dayStart(d), n = {};
-  S.orders.forEach(o => { if (o.at < a || o.status === 'cancelled' || o.giftFor || waitPay(o)) return; (o.items || []).forEach(i => { n[i.pid] = (n[i.pid] || 0) + (+i.qty || 0); }); });
-  S.products.filter(p => +p.dq > 0).forEach(p => { const v = n[p.id] || 0; if (p.sold?.d === d && +p.sold.n === v) return; p.sold = {d, n: v}; F.updateDoc(F.doc(db, 'products', p.id), {sold: {d, n: v}}).catch(() => {}); });
+  if (!me || !(can('orders') || can('pos'))) return;
+  const win = dayStart(today()) - 35 * 864e5; /* the orders listener holds the last 35 days */
+  S.products.filter(p => hasQty(p) && +p.dq > 0 && p.dqAt).forEach(p => {
+    let v = 0; S.orders.forEach(o => { if (o.at < p.dqAt || o.status === 'cancelled' || o.giftFor || waitPay(o)) return; (o.items || []).forEach(i => { if (i.pid === p.id) v += +i.qty || 0; }); });
+    if (p.dqAt < win) v = Math.max(v, soldSince(p)); /* older orders are outside the window: never count down */
+    if (p.sold?.at === p.dqAt && +p.sold.n === v) return; p.sold = {at: p.dqAt, n: v}; F.updateDoc(F.doc(db, 'products', p.id), {sold: {at: p.dqAt, n: v}}).catch(() => {}); });
 }, 800); }
 function addLine(p, sel, qty = 1) {
   if (isOut(p)) return toast(`${p.name} ${OUT_TXT}`);
-  if (!giftShop && pidQty(p.id) + qty > leftOf(p)) return toast(`باقي ${leftOf(p)} بس من ${p.name} اليوم`);
+  if (!giftShop && pidQty(p.id) + qty > leftOf(p)) return toast(`باقي ${leftOf(p)} بس من ${p.name}`);
   const key = p.id + '|' + JSON.stringify(sel); const l = cart.find(x => x.key === key);
   if (l) l.qty += qty; else cart.push({key, pid: p.id, name: p.name, opts: optLabel(sel), sel: strip(sel), price: +priceWith(p, sel).toFixed(3), cost: p.cost, qty});
   bump = true;
@@ -576,7 +580,7 @@ function addLine(p, sel, qty = 1) {
 function addToCart(pid) { const p = S.products.find(x => x.id === pid); if (p) addLine(p, giftShop ? {} : defSel(p)); }
 function startGiftShop() { if (posMode) return; if (!giftShop) { giftShop = {cart, meta: cartMeta}; cart = []; cartMeta = {coupon: null, gift: null}; } otAsked = true; closeSheet(); if (route() !== 'menu') go('menu'); else render(); scrollTo(0, 0); }
 function endGiftShop() { if (!giftShop) return; cart = giftShop.cart; cartMeta = giftShop.meta; giftShop = null; }
-function changeLine(key, d) { const l = cart.find(x => x.key === key); if (l && d > 0 && !giftShop) { const p = S.products.find(x => x.id === l.pid); if (pidQty(l.pid) + d > leftOf(p)) { toast(`باقي ${leftOf(p)} بس من ${l.name} اليوم`); return; } } if (l) l.qty += d; cart = cart.filter(x => x.qty > 0); }
+function changeLine(key, d) { const l = cart.find(x => x.key === key); if (l && d > 0 && !giftShop) { const p = S.products.find(x => x.id === l.pid); if (pidQty(l.pid) + d > leftOf(p)) { toast(`باقي ${leftOf(p)} بس من ${l.name}`); return; } } if (l) l.qty += d; cart = cart.filter(x => x.qty > 0); }
 const pidQty = pid => cart.filter(x => x.pid === pid).reduce((a, x) => a + x.qty, 0);
 function bestSellers() {
   const ids = S.settings.best || []; const act = S.products.filter(p => p.active);
@@ -809,7 +813,7 @@ async function placeOrder() {
     if (totals().total > 0 && curPay() === 'bank' && !receipt) { toast('الرجاء إرفاق إيصال التحويل'); $('#ckf .upl')?.scrollIntoView({block: 'center'}); return; }
   }
   const gone = cart.find(l => isOut(S.products.find(x => x.id === l.pid))); if (gone) { toast(`«${gone.name}» ${OUT_TXT} الحين، شيله من السلة`); return; }
-  const over = cart.find(l => !giftShop && pidQty(l.pid) > leftOf(S.products.find(x => x.id === l.pid))); if (over) { toast(`باقي ${leftOf(S.products.find(x => x.id === over.pid))} بس من «${over.name}» اليوم، نقّص الكمية`); return; }
+  const over = cart.find(l => !giftShop && pidQty(l.pid) > leftOf(S.products.find(x => x.id === l.pid))); if (over) { toast(`باقي ${leftOf(S.products.find(x => x.id === over.pid))} بس من «${over.name}»، نقّص الكمية`); return; }
   const t = totals(); const pay = posMode ? posPay() : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
   const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: (posMode ? posType() : curType()) === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
@@ -1873,7 +1877,7 @@ function custDel(k) {
 /* ---------- products ---------- */
 function vProducts() {
   return PH('الأصناف والأقسام', can('cost') ? 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح' : 'الأسعار شاملة الضريبة', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
-  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصورة</th><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td class="pth">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async" fetchpriority="high">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</td><td><b>${esc(p.name)}</b>${+p.dq > 0 ? ` <span class="pill ${isOut(p) ? 'm' : 'g'}">باقي ${leftOf(p)} من ${+p.dq}</span>` : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
+  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصورة</th><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td class="pth">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async" fetchpriority="high">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</td><td><b>${esc(p.name)}</b>${hasQty(p) ? ` <span class="pill ${isOut(p) ? 'm' : 'g'}">${isOut(p) ? 'غير متوفر' : 'باقي ' + leftOf(p)}</span>` : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
 function cropImage(src, done) {
@@ -1932,13 +1936,21 @@ function oeCheck(W) {
   return ''; }
 const optSave = W => { const {dirty, ...doc} = W; return F.setDoc(F.doc(db, 'settings', 'opts'), doc).then(() => { optIn(doc); audit('تعديل', 'الخيارات والإضافات'); }); };
 const onProducts = f => { drawer = false; $('.shell')?.classList.remove('drawer'); if (route() === 'products') return f(); go('products'); setTimeout(f, 120); };
+/* The form shows what is left. A new number starts a new count from now; the same number keeps the count. */
+function qtyRec(p, v) {
+  v = String(v ?? '').trim();
+  if (v === '') return {dq: null, dqAt: null, sold: null};
+  const n = Math.max(0, Math.floor(+v || 0));
+  if (hasQty(p) && n === leftOf(p)) return {dq: p.dq, dqAt: p.dqAt || null, sold: p.sold || null};
+  const at = Date.now(); return {dq: n, dqAt: at, sold: {at, n: 0}};
+}
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
   <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
   <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}<button type="button" class="btn sm" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button></div>
   <div class="${can('cost') ? 'grid3' : 'grid2'}"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${can('cost') ? `<label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
-  <label class="f"><span>الكمية اليومية</span><input class="in" name="dq" inputmode="numeric" dir="ltr" value="${+p.dq > 0 ? +p.dq : ''}" placeholder="فاضي = بدون حد"><span class="mute small">مثلاً 10. كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين بكرة.${+p.dq > 0 ? ` باقي اليوم: <b>${leftOf(p)}</b>` : ''}</span></label>
+  <label class="f"><span>الكمية المتوفرة</span><input class="in" name="dq" inputmode="numeric" dir="ltr" value="${hasQty(p) ? leftOf(p) : ''}" placeholder="فاضي = بدون حد"><span class="mute small">كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين تضيف كمية جديدة. اكتب 0 عشان تخليه غير متوفر الحين، وخلها فاضية إذا ما تبي حد.</span></label>
   <div class="f"><span>الخيارات اللي تظهر للزبون في هذا الصنف</span><div id="pog" class="pog"></div><span class="mute small">اضغط على أي خيار عشان تخفيه أو تظهره لهذا الصنف بس. «تعديل» يغيّر أسماء وأسعار المجموعة.</span></div>
   <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
@@ -1963,7 +1975,7 @@ function prodForm(id) {
     const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
       if (W.dirty) { const er = oeCheck(W); if (er) return toast(er); optSave(W).catch(fail); }
-      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, dq: Math.max(0, Math.floor(+d.dq || 0)), ...(p.sold ? {sold: p.sold} : {})}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
+      const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', p.id || uid(10), rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => { remove('products', id); closeSheet(); };
   });
 }

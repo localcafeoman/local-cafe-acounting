@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  '، نقّص الكمية':', lower the quantity',
+  'الكمية المتوفرة':'Quantity in stock',
+  'كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين تضيف كمية جديدة. اكتب 0 عشان تخليه غير متوفر الحين، وخلها فاضية إذا ما تبي حد':'Each order lowers it. At zero customers see the item as «Unavailable» until you add more. Type 0 to make it unavailable now, or leave it empty for no limit',
   'الحين، جرّب صنف ثاني':'right now, try another item',
   'الحين، شيله من السلة':'right now, remove it from the cart',
   'الكمية اليومية':'Daily quantity',
