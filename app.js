@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797309068';
+import {DICT} from './i18n-dict.js?v=1797309187';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2019,8 +2019,8 @@ function prodForm(id) {
     $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cropImage(r.result, setImg); r.readAsDataURL(f); ev.target.value = ''; };
     $('#phCrop', el).onclick = () => img && cropImage(img, setImg);
     $('#phDel', el).onclick = () => { img = ''; $('#phPrev', el).innerHTML = `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`; icons(); phShow(false); };
-    $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
-      if (!(d.nameEn || '').trim()) { const n = e.target.nameEn; n.focus(); n.scrollIntoView({block: 'center', behavior: 'smooth'}); return toast('اكتب اسم الصنف بالإنجليزي أيضاً'); }
+    $('#prf', el).onsubmit = e => { e.preventDefault(); document.activeElement?.blur?.(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
+      if (!(d.nameEn || '').trim()) { const n = e.target.nameEn; n.classList.add('bad'); n.oninput = () => n.classList.remove('bad'); n.scrollIntoView({block: 'center', behavior: 'smooth'}); return toast('اكتب اسم الصنف بالإنجليزي أيضاً'); }
       if (W.dirty) { const er = oeCheck(W); if (er) return toast(er); optSave(W).catch(fail); }
       const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', pid, rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => confirmPop('حذف الصنف', `متأكد تبي تحذف <b>${esc(p.name)}</b>؟ ما بيظهر في المنيو بعدها. الطلبات والفواتير القديمة تبقى.`, 'نعم، احذف', () => { remove('products', id); closeSheet(); toast('تم حذف الصنف'); });
