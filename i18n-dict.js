@@ -1,5 +1,18 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'اكتب كلمة':'Type the word',
+  'عشان تأكد':'to confirm',
+  'ما يمكن التراجع عنه':'This cannot be undone',
+  'هذا بيحذف':'This deletes',
+  'صفّر':'reset',
+  'الطلبات والفواتير والمشتريات والمصاريف وحركات الخزائن والإقفالات والتقييمات وبطاقات الهدايا، ويرجّع نقاط العملاء وأرصدة الخزائن وكميات الأصناف للصفر':'orders, invoices, purchases, expenses, account movements, day closes, ratings and gift cards, and sets customer points, account balances and item quantities back to zero',
+  'يحذف الطلبات والفواتير والمشتريات والمصاريف وحركات الخزائن والإقفالات والتقييمات والهدايا، ويرجّع النقاط والأرصدة والكميات للصفر. العملاء والأصناف والموظفين والإعدادات تبقى':'Deletes orders, invoices, purchases, expenses, account movements, day closes, ratings and gifts, and sets points, balances and quantities back to zero. Customers, items, staff and settings stay.',
+  'تصفير البيانات':'Reset data',
+  'تصفير كل الأرقام':'Reset all numbers',
+  'صفّر الحين':'Reset now',
+  'تم تصفير البيانات':'Data reset',
+  'اكتب كلمة صفّر بالضبط':'Type the word exactly',
+  'جاري التصفير…':'Resetting…',
   'اختر التقرير':'Choose a report',
   'الملخص':'Summary',
   'اليومية':'Daily',

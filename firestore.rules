@@ -49,6 +49,7 @@ service cloud.firestore {
       allow read: if true;
       allow create: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == 101;
       allow update: if request.resource.data.keys().hasOnly(['n']) && request.resource.data.n == resource.data.n + 1;
+      allow delete: if isOwner(); // «تصفير البيانات» restarts the numbers
     }
 
     // Online payment (Amwal Pay): the owner sets merchant and terminal ids; the secure key can be written but never read back (only the server function reads it).
@@ -221,6 +222,7 @@ service cloud.firestore {
     match /plog/{id} {
       allow read: if can('customers') || can('reports');
       allow create: if can('customers') || can('orders') || can('pos') || can('invedit');
+      allow delete: if isOwner(); // «تصفير البيانات»
     }
     match /closes/{id} {
       allow read, write: if can('sales');

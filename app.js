@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797339216';
+import {DICT} from './i18n-dict.js?v=1797353983';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2149,6 +2149,28 @@ async function createStaffUser(email, pass) {
   if (firebaseConfig.emulator) F.connectAuthEmulator(au2, 'http://127.0.0.1:9099', {disableWarnings: true});
   try { const c = await F.createUserWithEmailAndPassword(au2, email, pass); await F.signOut(au2); return c.user.uid; } finally { F.deleteApp(a2).catch(() => {}); }
 }
+/* «تصفير البيانات» (owner only): wipes the numbers and keeps customers, items, staff and settings. Written with batches, so no audit lines are added. */
+function resetAll() {
+  if (!isOwner()) return;
+  sheet(`${sh('تصفير البيانات')}<form id="rstf" class="sec" novalidate><p style="margin:0">هذا بيحذف <b>كل</b> الطلبات والفواتير والمشتريات والمصاريف وحركات الخزائن والإقفالات والتقييمات وبطاقات الهدايا، ويرجّع نقاط العملاء وأرصدة الخزائن وكميات الأصناف للصفر. <b>ما يمكن التراجع عنه.</b></p><label class="f"><span>اكتب كلمة <b>صفّر</b> عشان تأكد</span><input class="in" name="w" autocomplete="off"></label><div class="row"><button type="button" class="btn sp" data-close>تراجع</button><button class="btn sp rst-btn" id="rstGo"><i data-lucide="rotate-ccw"></i> صفّر الحين</button></div></form>`, el => {
+    $('#rstf', el).onsubmit = async e => { e.preventDefault(); if (e.target.w.value.trim().replace(/ّ/g, '') !== 'صفر') return toast('اكتب كلمة صفّر بالضبط');
+      const b = $('#rstGo', el); b.disabled = true; b.textContent = 'جاري التصفير…';
+      try { await doReset(); closeSheet(); S.rangeCache = {}; S.dayCache = {}; toast('تم تصفير البيانات'); go('dashboard'); } catch (er) { b.disabled = false; b.textContent = 'صفّر الحين'; fail(er); } };
+  });
+}
+async function doReset() {
+  const ops = []; const all = async n => (await F.getDocs(F.collection(db, n))).docs;
+  const orders = await all('orders');
+  orders.forEach(d => { ops.push(['d', d.ref]); ops.push(['d', F.doc(db, 'receipts', d.id)]); });
+  for (const n of ['closes', 'purchases', 'porders', 'expenses', 'txns', 'ratings', 'plog', 'gifts']) (await all(n)).forEach(d => ops.push(['d', d.ref]));
+  (await all('customers')).forEach(d => ops.push(['u', d.ref, {points: 0, earned: 0}]));
+  (await all('coupons')).forEach(d => ops.push(['u', d.ref, {used: 0}]));
+  (await all('accounts')).forEach(d => ops.push(['u', d.ref, {opening: 0}]));
+  (await all('products')).forEach(d => ops.push(['u', d.ref, {dq: null, dqAt: 0, sold: {at: 0, n: 0}, soldOut: ''}]));
+  ops.push(['u', F.doc(db, 'settings', 'main'), {rAvg: 0, rN: 0, best: [], bestAt: 0}]);
+  ops.push(['d', F.doc(db, 'meta', 'counter')]);
+  for (let i = 0; i < ops.length; i += 400) { const bt = F.writeBatch(db); ops.slice(i, i + 400).forEach(([k, r, v]) => k === 'd' ? bt.delete(r) : bt.update(r, v)); await bt.commit(); }
+}
 /* A centred yes / back confirmation, for steps that cannot be undone. */
 function confirmPop(title, text, okLabel, onOk) {
   $('.cpop')?.remove();
@@ -2257,7 +2279,8 @@ function vSettings() {
   <label class="f">كلمة مرور التطبيقات لهذا الجيميل (App Password)<input class="in${r.hasPass ? ' kept' : ''}" name="pass" type="password" dir="ltr" autocomplete="new-password" ${r.hasPass ? `value="${KEEP}" onfocus="this.select()" oninput="this.classList.remove('kept')"` : 'placeholder="16 حرف من إعدادات جوجل"'}></label>
   ${r.lastSent ? `<p class="mute small" style="margin:0">آخر تقرير انرسل: ${esc(r.lastDay || '')} · ${fmtTime(r.lastSent)}</p>` : ''}
   <button class="btn pri block">حفظ</button><button type="button" class="btn block" data-act="report-now"><i data-lucide="send"></i> أرسل تقرير تجريبي الحين</button></form>`; })() : ''}
-  ${S.products.length ? '' : '<div class="card pad sec" style="margin:0"><h3><i data-lucide="coffee"></i> المنيو فارغ</h3><button class="btn" data-act="seed-menu">إضافة منيو مبدئي</button></div>'}</div></div>`;
+  ${S.products.length ? '' : '<div class="card pad sec" style="margin:0"><h3><i data-lucide="coffee"></i> المنيو فارغ</h3><button class="btn" data-act="seed-menu">إضافة منيو مبدئي</button></div>'}
+  ${isOwner() ? `<div class="card pad sec rst-sec" style="margin:0"><h3><i data-lucide="rotate-ccw"></i> تصفير البيانات</h3><p class="small mute" style="margin:0">يحذف الطلبات والفواتير والمشتريات والمصاريف وحركات الخزائن والإقفالات والتقييمات والهدايا، ويرجّع النقاط والأرصدة والكميات للصفر. العملاء والأصناف والموظفين والإعدادات تبقى.</p><button type="button" class="btn rst-btn" data-act="reset-all"><i data-lucide="rotate-ccw"></i> تصفير كل الأرقام</button></div>` : ''}</div></div>`;
 }
 
 /* On phones, stacked tables show each column's name next to its value. */
@@ -2351,7 +2374,7 @@ document.addEventListener('click', e => {
   if ('pcat' in d) { pf.cat = d.pcat; pfApply(); return; }
   if (d.avail) { const c = t.closest('.pc'); if (c) { c.classList.toggle('off', !t.checked); const l = c.querySelector('.pc-st'); if (l) l.textContent = t.checked ? 'متاح' : 'مخفي'; } put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'emp-del': () => empDel(d.id), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
