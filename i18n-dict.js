@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'اكتب اسم الصنف بالإنجليزي أيضاً':'Please also write the item name in English',
+  'الوصف بالإنجليزي (اختياري)':'English description (optional)',
   'كل طلب ينقص منها، ولما توصل صفر يصير «غير متوفر» تلقائياً. اكتب 0 عشان تخليه غير متوفر الحين':'Each order takes from it; at zero the item becomes unavailable automatically. Type 0 to make it unavailable now',
   'هذي الخيارات لهذا الصنف بس، مثل الحجم أو نوع الحليب':'These options are for this item only, like size or milk type',
   'إزالة':'Remove',

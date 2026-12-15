@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797308583';
+import {DICT} from './i18n-dict.js?v=1797308800';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1988,8 +1988,8 @@ function prodForm(id) {
   <div class="pf-ph"><div class="pf-img" id="phPrev">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`}</div>
   <div class="pf-pb"><label class="btn pri" for="phIn"><i data-lucide="image-plus"></i> <span id="phLbl">${p.img ? 'تغيير الصورة' : 'إضافة صورة'}</span></label><input type="file" accept="image/*" id="phIn" hidden>
   <div class="row" style="flex-wrap:nowrap"><button type="button" class="btn sp" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button><button type="button" class="btn sp pf-red" id="phDel" ${p.img ? '' : 'hidden'}><i data-lucide="trash-2"></i> إزالة</button></div></div></div>
-  <div class="pf-card"><h4><i data-lucide="file-text"></i> معلومات الصنف</h4><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}" placeholder="مثلاً: إسبريسو مع حليب مخملي"></label>
-  <details class="pf-en"><summary><i data-lucide="languages"></i> بالإنجليزي (اختياري)<i data-lucide="chevron-down" class="pf-chev"></i></summary><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></details></div>
+  <div class="pf-card"><h4><i data-lucide="file-text"></i> معلومات الصنف</h4><div class="grid2 pf-g2"><label class="f"><span>الاسم <b class="req">*</b></span><input class="in" name="name" value="${esc(p.name)}" required></label><label class="f"><span>الاسم بالإنجليزي <b class="req">*</b></span><input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte" required></label></div><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}" placeholder="مثلاً: إسبريسو مع حليب مخملي"></label>
+  <details class="pf-en"><summary><i data-lucide="languages"></i> الوصف بالإنجليزي (اختياري)<i data-lucide="chevron-down" class="pf-chev"></i></summary><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></details></div>
   <div class="pf-card"><h4><i data-lucide="wallet"></i> السعر والمخزون</h4><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
   <div class="grid2 pf-g2"><label class="f">السعر (${cur()})<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${cost ? `<label class="f">التكلفة (${cur()})<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
   ${cost ? `<div class="pf-mg" id="pfMg" ${mg0 === null ? 'hidden' : ''}>الهامش <b>${mg0 ?? 0}%</b></div>` : ''}
@@ -2020,6 +2020,7 @@ function prodForm(id) {
     $('#phCrop', el).onclick = () => img && cropImage(img, setImg);
     $('#phDel', el).onclick = () => { img = ''; $('#phPrev', el).innerHTML = `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`; icons(); phShow(false); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
+      if (!(d.nameEn || '').trim()) { const n = e.target.nameEn; n.focus(); n.scrollIntoView({block: 'center', behavior: 'smooth'}); return toast('اكتب اسم الصنف بالإنجليزي أيضاً'); }
       if (W.dirty) { const er = oeCheck(W); if (er) return toast(er); optSave(W).catch(fail); }
       const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', pid, rec); closeSheet(); };
     const del = $('[data-del-prod]', el); if (del) del.onclick = () => confirmPop('حذف الصنف', `متأكد تبي تحذف <b>${esc(p.name)}</b>؟ ما بيظهر في المنيو بعدها. الطلبات والفواتير القديمة تبقى.`, 'نعم، احذف', () => { remove('products', id); closeSheet(); toast('تم حذف الصنف'); });
