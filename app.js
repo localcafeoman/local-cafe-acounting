@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797353983';
+import {DICT} from './i18n-dict.js?v=1797354640';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1535,8 +1535,8 @@ const REP = [['summary', 'ملخص المبيعات', 'chart-column', 'المل�
 const r3 = n => +(+n || 0).toFixed(3); const eq = (a, b) => Math.abs(r3(a) - r3(b)) < 0.0015;
 const inSpan = (at, from, to) => { const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5; return at >= a && at < b; };
 const vatOf = (amount, incl) => incl ? r3(amount - amount / (1 + (S.settings.vat ?? 5) / 100)) : 0;
-let repRows = []; /* the table shown, for CSV */
-const tbl = (head, rows, foot) => { repRows = [head, ...rows.map(r => r.map(c => typeof c === 'object' && c ? c.t : c))].concat(foot ? [foot.map(c => typeof c === 'object' && c ? c.t : c)] : []);
+let repRows = [], repFoot = false; /* the table shown, for the Excel export */
+const tbl = (head, rows, foot) => { repFoot = !!foot; repRows = [head, ...rows.map(r => r.map(c => typeof c === 'object' && c ? c.t : c))].concat(foot ? [foot.map(c => typeof c === 'object' && c ? c.t : c)] : []);
   const cell = (c, i) => { const v = typeof c === 'object' && c ? c.h : (typeof c === 'number' ? omr(c) : esc(c ?? '')); return `<td class="${i ? 'n' : ''}">${v}</td>`; };
   return `<div class="scroll"><table class="tbl stack rep"><thead><tr>${head.map((h, i) => `<th class="${i ? 'n' : ''}">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(cell).join('')}</tr>`).join('') || `<tr><td class="mute" colspan="${head.length}">لا توجد بيانات في هذه الفترة</td></tr>`}</tbody>${foot ? `<tfoot><tr>${foot.map((c, i) => `<th class="${i ? 'n' : ''}">${typeof c === 'number' ? omr(c) : esc(c ?? '')}</th>`).join('')}</tr></tfoot>` : ''}</table></div>`; };
 const krow = items => `<div class="kpis">${items.map(([l, v, sub, hi]) => `<div class="card kpi${hi ? ' hi' : ''}"><span class="l">${l}</span><span class="v">${typeof v === 'number' ? omr(v) + '<small>' + cur() + '</small>' : v}</span>${sub ? `<span class="small ${hi ? '' : 'mute'}" ${hi ? 'style="color:#dbeaf6"' : ''}>${sub}</span>` : ''}</div>`).join('')}</div>`;
@@ -1614,9 +1614,80 @@ const REPF = {
     const neg = S.accounts.filter(a => accBal(a) < 0); neg.length && issues.push(['حسابات رصيدها بالسالب', neg.map(a => `${a.name}: ${omr(accBal(a))}`).join('، ')]);
     return `<div class="checks">${okL.map(t => `<div class="chk-ok"><i data-lucide="check"></i> ${t}</div>`).join('')}${issues.map(([t, d]) => `<div class="chk-bad"><i data-lucide="triangle-alert"></i><div><b>${t}</b>${d ? `<div class="small">${esc(d)}</div>` : ''}</div></div>`).join('')}${!issues.length ? '<div class="pill ok" style="margin-top:8px">كل الحسابات متطابقة في هذه الفترة</div>' : ''}</div>`; },
 };
+/* Styled Excel (.xlsx) for report exports: a small zip writer plus one sheet in the café's colours. */
+const XL = (() => {
+  const enc = new TextEncoder(), CRC = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = b => { let c = -1; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ -1) >>> 0; };
+  const zip = files => { const parts = [], cen = []; let off = 0;
+    files.forEach(([name, str]) => { const nm = enc.encode(name), data = enc.encode(str), crc = crc32(data), h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, nm.length, true);
+      parts.push(new Uint8Array(h.buffer), nm, data);
+      const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, nm.length, true); c.setUint32(42, off, true);
+      cen.push(new Uint8Array(c.buffer), nm); off += 30 + nm.length + data.length; });
+    const cs = cen.reduce((a, b) => a + b.length, 0), e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cs, true); e.setUint32(16, off, true);
+    return new Blob([...parts, ...cen, new Uint8Array(e.buffer)], {type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}); };
+  const x = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - m - 1) / 26; } return s; };
+  const hex = c => 'FF' + String(c || '').replace('#', '').toUpperCase().padEnd(6, '0').slice(0, 6);
+  const al = (h, rtl) => `<alignment horizontal="${h}" vertical="center"${h==='right'||h==='left' ? ' indent="1"' : ''}${rtl ? ' readingOrder="2"' : ''}/>`;
+  const styles = (pri, acc) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.000"/></numFmts>
+<fonts count="6"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="18"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><sz val="10"/><color rgb="FF7A7A7A"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="${hex(acc)}"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FF1C1C1C"/><name val="Arial"/></font></fonts>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="${hex(acc)}"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="${hex(pri)}"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE4EEF6"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8F5EF"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFBF0D9"/></patternFill></fill></fills>
+<borders count="3"><border/><border><left style="thin"><color rgb="FFE3DED3"/></left><right style="thin"><color rgb="FFE3DED3"/></right><top style="thin"><color rgb="FFE3DED3"/></top><bottom style="thin"><color rgb="FFE3DED3"/></bottom></border><border><left style="thin"><color rgb="FFE3DED3"/></left><right style="thin"><color rgb="FFE3DED3"/></right><top style="medium"><color rgb="${hex(acc)}"/></top><bottom style="medium"><color rgb="${hex(acc)}"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="14">
+<xf/>
+<xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf fontId="2" fillId="3" applyFont="1" applyFill="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf fontId="3" applyFont="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf fontId="4" fillId="4" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1" readingOrder="2"/></xf>
+<xf borderId="1" applyBorder="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf numFmtId="164" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+<xf fillId="5" borderId="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf numFmtId="164" fillId="5" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+<xf fontId="5" fillId="6" borderId="2" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('right', 1)}</xf>
+<xf numFmtId="164" fontId="5" fillId="6" borderId="2" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+<xf numFmtId="1" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+<xf numFmtId="1" fillId="5" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+<xf numFmtId="1" fontId="5" fillId="6" borderId="2" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">${al('center')}</xf>
+</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  /* {cafe, title, period, stamp, head, rows, foot, pri, acc} → Blob. Numbers stay numbers; a column of whole counts keeps no decimals. */
+  return function xlsx(o) {
+    const n = Math.max(o.head.length, 1), last = col(n - 1), out = [], all = [...o.rows, ...(o.foot ? [o.foot] : [])];
+    const isNum = v => typeof v === 'number' && isFinite(v);
+    const intCol = o.head.map((h, i) => o.rows.some(r => isNum(r[i])) && all.every(r => !isNum(r[i]) || Number.isInteger(r[i])) && /عدد|الفواتير|الكمية|النقاط|طلب|فاتورة|مرات/.test(h));
+    const cell = (r, c, v, k) => { const ref = col(c) + r;
+      if (isNum(v)) return `<c r="${ref}" s="${(intCol[c] ? {d: 11, z: 12, t: 13} : {d: 6, z: 8, t: 10})[k]}"><v>${v}</v></c>`;
+      return `<c r="${ref}" s="${{d: 5, z: 7, t: 9, h: 4}[k]}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`; };
+    const row = (r, cells, ht) => `<row r="${r}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells}</row>`;
+    const band = (r, s, t) => `<c r="A${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(t)}</t></is></c>` + Array.from({length: n - 1}, (_, i) => `<c r="${col(i + 1)}${r}" s="${s}"/>`).join('');
+    out.push(row(1, band(1, 1, o.cafe), 36), row(2, band(2, 2, o.title + (o.period ? '   |   ' + o.period : '')), 26), row(3, band(3, 3, o.stamp || ''), 18));
+    out.push(row(5, o.head.map((h, i) => cell(5, i, h, 'h')).join(''), 28));
+    o.rows.forEach((r, k) => out.push(row(6 + k, r.map((v, i) => cell(6 + k, i, v ?? '', k % 2 ? 'z' : 'd')).join(''), 21)));
+    if (o.foot) { const fr = 6 + o.rows.length; out.push(row(fr, o.foot.map((v, i) => cell(fr, i, v ?? '', 't')).join(''), 24)); }
+    const w = o.head.map((h, i) => Math.min(46, Math.max(11, String(h).length + 4, ...all.map(r => String(isNum(r[i]) ? r[i].toFixed(3) : r[i] ?? '').length + 4))));
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" rightToLeft="1" showGridLines="0"><pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<cols>${w.map((v, i) => `<col min="${i + 1}" max="${i + 1}" width="${v}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${out.join('')}</sheetData><mergeCells count="3"><mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/><mergeCell ref="A3:${last}3"/></mergeCells>
+<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${n > 5 ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const sn = x(String(o.title).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31));
+    return zip([
+      ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+      ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="${sn}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+      ['xl/styles.xml', styles(o.pri || '#2E6E9E', o.acc || '#1f3a5f')],
+      ['xl/worksheets/sheet1.xml', sheet]]);
+  };
+})();
 function repCSV() { if (!repRows.length) return toast('لا توجد بيانات');
-  const csv = '﻿' + repRows.map(r => r.map(x => `"${String(typeof x === 'number' ? omr(x) : x ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
-  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], {type: 'text/csv'})); a.download = `local-report-${rp.type}-${rp.from || 'all'}_${rp.to}.csv`; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {} }
+  const r = REP.find(x => x[0] === rp.type) || [], th = S.settings.theme || {}, d = new Date();
+  const num = c => typeof c === 'string' && /^-?\d{1,6}(\.\d+)?$/.test(c) ? +c : c; /* short numeric text (counts) as numbers; phones stay text */
+  const body = repRows.slice(1).map(r => r.map(num)), foot = repFoot ? body.pop() : null;
+  const stamp = `صُدّر في ${dayKey(d.getTime())} الساعة ${d.toLocaleTimeString('ar-OM-u-nu-latn', {timeZone: TZ, hour: 'numeric', minute: '2-digit'})}`;
+  try { const blob = XL({cafe: S.settings.name || '', title: r[1] || 'تقرير', period: `من ${rp.from || 'البداية'} إلى ${rp.to}`, stamp, head: repRows[0], rows: body, foot, pri: isHex(th.pri) ? th.pri : '', acc: isHex(th.acc) ? th.acc : ''});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `report-${rp.type}-${rp.from || 'all'}_${rp.to}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { console.error(e); toast('تعذّر إنشاء الملف'); } }
 
 function exportCSV() {
   const rows = [['رقم', 'التاريخ', 'العميل', 'الهاتف', 'الأصناف', 'الدفع', 'الخصم', 'الضريبة', 'الإجمالي', 'الحالة']].concat((rangeOrders(inv.from, inv.to) || []).slice().sort((a, b) => a.at - b.at).map(o => [o.no, new Date(o.at).toLocaleString('en-GB', {timeZone: TZ}), o.name, o.phone, o.items.map(l => l.qty + 'x ' + l.name).join(' + '), PAY[o.pay], omr(o.disc), omr(o.vat), omr(o.total), STATUS[o.status][0]]));
