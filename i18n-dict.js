@@ -1,5 +1,17 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'إضافة الموظفين وتعديل صلاحياتهم للمالك فقط':'Only the owner adds staff and edits their permissions',
+  'نشط':'Active',
+  'كل موظف يدخل بإيميله ويشوف بس الأقسام المسموحة له':'Each staff member signs in with their email and sees only the sections allowed to them',
+  'موظفين':'Staff',
+  'نشطين':'Active',
+  'طلب اليوم':'orders today',
+  'إضافة موظف':'Add staff',
+  'كل الصلاحيات':'All permissions',
+  '● نشط':'● Active',
+  'صلاحية':'permission',
+  'صلاحيات':'permissions',
+  'بدون صلاحيات':'No permissions',
   'اكتب اسم الصنف بالإنجليزي أيضاً':'Please also write the item name in English',
   'الوصف بالإنجليزي (اختياري)':'English description (optional)',
   'كل طلب ينقص منها، ولما توصل صفر يصير «غير متوفر» تلقائياً. اكتب 0 عشان تخليه غير متوفر الحين':'Each order takes from it; at zero the item becomes unavailable automatically. Type 0 to make it unavailable now',

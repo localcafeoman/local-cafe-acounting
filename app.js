@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797308800';
+import {DICT} from './i18n-dict.js?v=1797309068';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2125,10 +2125,21 @@ function vAudit() {
   `<div class="card">${au.list === null ? '<div class="empty">جاري التحميل…</div>' : list.length ? `<div class="scroll"><table class="tbl stack"><thead><tr><th>الوقت</th><th>الموظف</th><th>العملية</th><th>على</th><th>التفاصيل</th></tr></thead><tbody>${list.slice(0, 500).map(x => `<tr><td class="mute" style="white-space:nowrap">${fmtDate(x.at)} · ${fmtTime(x.at)}</td><td><b>${esc(x.by || '—')}</b></td><td><span class="pill ${AU_PILL[x.act] || 'g'}">${esc(x.act)}</span></td><td>${esc(x.what)}</td><td class="small mute">${esc(x.d || '')}</td></tr>`).join('')}</tbody></table></div>${list.length > 500 ? '<div class="mute small" style="padding:10px">يظهر آخر 500 عملية، ضيّق التاريخ أو ابحث لرؤية الباقي</div>' : ''}` : '<div class="empty">لا توجد عمليات في هذه الفترة</div>'}</div>`;
 }
 
+/* Staff page: summary tiles, then one compact card per person; the permission list folds open. */
+const ROLE_CLR = {owner: ['#c09038', '#fbf1dc', '#8a5a00'], manager: ['#6b3a1e', '#f3ebe4', '#6b3a1e'], cashier: ['#2E6E9E', '#eef5fb', '#1d4e75'], barista: ['#2e6b4f', '#e6f4ea', '#1e7a3c']};
 function vStaff() {
-  return PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله وكلمة مروره، ويشوف فقط الأقسام المسموحة له', isOwner() ? `<button class="btn pri" data-act="emp-new"><i data-lucide="user-plus"></i> موظف</button>` : '<span class="pill g">إضافة الموظفين وتعديل صلاحياتهم للمالك فقط</span>') +
-  `<div class="board">${S.employees.map(e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length; return `<article class="card ord" style="border-inline-start-color:${e.active ? 'var(--green)' : 'var(--line)'}"><div class="row"><span class="avatar">${esc(e.name[0])}</span><div class="sp"><b>${esc(e.name)}</b><div class="small mute">${ROLES[e.role]}${e.active ? '' : ' · موقوف'}</div><div class="small mute" dir="ltr" style="text-align:end">${esc(e.email || '')}</div></div>${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>${e.id !== me.id ? `<button class="btn sm icon" data-act="emp-del" data-id="${e.id}" aria-label="حذف" style="color:#b3121f"><i data-lucide="trash-2"></i></button>` : ''}` : ''}</div>
-  <div class="row" style="gap:6px">${ALLP.filter(p => e.perms.includes(p[0])).map(p => `<span class="pill g">${p[1]}</span>`).join('')}</div>${sold ? `<div class="small mute">${sold} طلب كاشير اليوم</div>` : ''}</article>`; }).join('')}</div>`;
+  const td = S.orders.filter(o => dayKey(o.at) === today() && o.status !== 'cancelled' && !o.giftFor && !o.waitPay).length;
+  const head = PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله ويشوف بس الأقسام المسموحة له', isOwner() ? '' : '<span class="pill g">إضافة الموظفين وتعديل صلاحياتهم للمالك فقط</span>') +
+    `<div class="stf-stats"><div><b>${S.employees.length}</b><span>موظفين</span></div><div><b>${S.employees.filter(e => e.active).length}</b><span>نشطين</span></div><div><b>${td}</b><span>طلب اليوم</span></div></div>` +
+    (isOwner() ? `<button class="btn pri block stf-add" data-act="emp-new"><i data-lucide="user-plus"></i> إضافة موظف</button>` : '');
+  const card = e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length, own = e.role === 'owner', c = ROLE_CLR[e.role] || ROLE_CLR.cashier;
+    const ps = ALLP.filter(p => e.perms.includes(p[0]));
+    return `<article class="stf ${e.active ? '' : 'off'}"><div class="stf-r"><span class="stf-av" style="background:${e.active ? c[0] : '#9a9a9a'}">${esc((e.name || '?')[0])}</span>
+    <div class="stf-mid"><div class="stf-nm"><b>${esc(e.name)}</b><span class="stf-role" style="background:${c[1]};color:${c[2]}">${own ? '👑 ' : ''}${ROLES[e.role] || ''}</span></div><div class="stf-em" dir="ltr">${esc(e.email || '')}</div></div>
+    ${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>${e.id !== me.id ? `<button class="btn sm icon" data-act="emp-del" data-id="${e.id}" aria-label="حذف" style="color:#b3121f"><i data-lucide="trash-2"></i></button>` : ''}` : ''}</div>
+    ${own ? `<div class="stf-ft"><span class="stf-c y">كل الصلاحيات</span>${sold ? `<span class="stf-c">${sold} طلب اليوم</span>` : ''}</div>`
+      : `<details class="stf-d"><summary class="stf-ft">${e.active ? '<span class="stf-c g">● نشط</span>' : '<span class="stf-c r">موقوف</span>'}<span class="stf-c">${ps.length} ${ps.length === 1 ? 'صلاحية' : 'صلاحيات'}</span>${sold ? `<span class="stf-c">${sold} طلب اليوم</span>` : ''}<span class="stf-more">الصلاحيات<i data-lucide="chevron-down"></i></span></summary><div class="stf-perms">${ps.map(p => `<span>${p[1]}</span>`).join('') || '<span>بدون صلاحيات</span>'}</div></details>`}</article>`; };
+  return head + `<div class="stf-list">${[...S.employees].sort((x, y) => (y.role === 'owner') - (x.role === 'owner') || (y.active ? 1 : 0) - (x.active ? 1 : 0)).map(card).join('')}</div>`;
 }
 async function createStaffUser(email, pass) {
   const a2 = F.initializeApp(firebaseConfig, 'add' + Date.now()); const au2 = F.getAuth(a2);
