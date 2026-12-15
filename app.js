@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797309902';
+import {DICT} from './i18n-dict.js?v=1797321636';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2261,7 +2261,7 @@ function vSettings() {
 }
 
 /* On phones, stacked tables show each column's name next to its value. */
-const labelTables = () => document.querySelectorAll('table.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (hs[i] && !td.hasAttribute('data-l')) td.setAttribute('data-l', hs[i]); })); });
+const labelTables = () => document.querySelectorAll('table.stack').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(h => h.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => { if (hs[i] && !td.hasAttribute('data-l')) td.setAttribute('data-l', hs[i]); })); t.querySelectorAll('tfoot tr').forEach(tr => [...tr.children].forEach((th, i) => { if (i && hs[i] && !th.hasAttribute('data-l')) th.setAttribute('data-l', hs[i]); })); });
 function afterStaff(r) {
   labelTables();
   if (r === 'loyalty') $('#lpf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const v = {on: !!d.on, rate: Math.max(0, +d.rate || 0), redeemPts: Math.max(1, Math.round(+d.redeemPts || 100)), redeemVal: Math.max(0, +d.redeemVal || 0)}; F.setDoc(F.doc(db, 'settings', 'loyalty'), v).then(() => { audit('تعديل', 'إعدادات نقاط الولاء'); toast('تم الحفظ'); }).catch(fail); };
