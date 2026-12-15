@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797309187';
+import {DICT} from './i18n-dict.js?v=1797309902';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1531,7 +1531,7 @@ function closeDay() {
 }
 /* ---------- reports ---------- */
 const rp = {preset: 'month', from: monthStart(), to: today(), type: 'summary', page: 1};
-const REP = [['summary', 'ملخص المبيعات', 'chart-column'], ['daily', 'المبيعات اليومية', 'calendar-days'], ['items', 'الأصناف', 'coffee'], ['purchases', 'المشتريات', 'package'], ['pl', 'الأرباح والخسائر', 'trending-up'], ['vat', 'الضريبة', 'percent'], ['accounts', 'الخزائن والبنوك', 'landmark'], ['gifts', 'الهدايا', 'gift'], ['points', 'نقاط الولاء', 'star'], ['customers', 'العملاء', 'users'], ['check', 'المطابقة', 'shield-check']];
+const REP = [['summary', 'ملخص المبيعات', 'chart-column', 'الملخص'], ['daily', 'المبيعات اليومية', 'calendar-days', 'اليومية'], ['items', 'الأصناف', 'coffee'], ['purchases', 'المشتريات', 'package'], ['pl', 'الأرباح والخسائر', 'trending-up', 'الأرباح'], ['vat', 'الضريبة', 'percent'], ['accounts', 'الخزائن والبنوك', 'landmark', 'الخزائن'], ['gifts', 'الهدايا', 'gift'], ['points', 'نقاط الولاء', 'star', 'النقاط'], ['customers', 'العملاء', 'users'], ['check', 'المطابقة', 'shield-check']];
 const r3 = n => +(+n || 0).toFixed(3); const eq = (a, b) => Math.abs(r3(a) - r3(b)) < 0.0015;
 const inSpan = (at, from, to) => { const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5; return at >= a && at < b; };
 const vatOf = (amount, incl) => incl ? r3(amount - amount / (1 + (S.settings.vat ?? 5) / 100)) : 0;
@@ -1548,16 +1548,19 @@ function salesStats(os) {
 }
 function vReports() {
   const os = rangeOrders(rp.from, rp.to);
-  const head = PH('التقارير', `الفترة: ${rp.from || 'من البداية'} إلى ${rp.to}`, `<div class="row no-print"><button class="btn" data-act="rep-csv"><i data-lucide="download"></i> تصدير Excel</button><button class="btn" data-act="rep-print"><i data-lucide="printer"></i> طباعة</button></div>`) +
-    `<div class="no-print">${rangeBar(rp, 'repR')}<div class="reptabs" id="repT">${REP.map(([k, n, ic]) => `<button type="button" class="${rp.type === k ? 'on' : ''}" data-rt="${k}"><i data-lucide="${ic}"></i>${n}</button>`).join('')}</div></div><h2 class="print-only">${REP.find(x => x[0] === rp.type)[1]}</h2>`;
+  const head = `<div class="rep-hd"><h1>التقارير</h1><div class="row no-print" style="gap:8px"><button class="btn icon" data-act="rep-csv" title="تصدير Excel" aria-label="تصدير Excel"><i data-lucide="download"></i></button><button class="btn icon" data-act="rep-print" title="طباعة" aria-label="طباعة"><i data-lucide="printer"></i></button></div></div><p class="print-only">الفترة: ${rp.from || 'من البداية'} إلى ${rp.to}</p>` +
+    `<div class="no-print"><div class="card rcard">${rangeBar(rp, 'repR')}</div><div class="rep-lbl">اختر التقرير</div><div class="reptabs rgrid" id="repT">${REP.map(([k, n, ic, sn]) => `<button type="button" class="${rp.type === k ? 'on' : ''}" data-rt="${k}" title="${n}"><i data-lucide="${ic}"></i>${sn || n}</button>`).join('')}</div></div><h2 class="print-only">${REP.find(x => x[0] === rp.type)[1]}</h2>`;
   if (os === null) return head + '<div class="card empty">جاري تحميل البيانات…</div>';
   return head + `<div class="card pad repbody">${(REPF[rp.type] || REPF.summary)(os)}</div>`;
 }
 const REPF = {
   summary(os) { const st = salesStats(os); const pays = ['cash', 'card', 'bank', 'online', 'atcar', 'gift'];
     const rows = pays.filter(k => st.pay[k]).map(k => [PAY[k], r3(st.pay[k])]); if (st.gift) rows.push(['رصيد هدايا مستخدم', st.gift]);
-    return krow([['صافي المبيعات', st.net, `${st.n} فاتورة`, 1], ['قبل الخصم', st.gross, `خصومات ${omr(st.disc)}`], ['الضريبة', st.vat, `بدون ضريبة ${omr(st.exVat)}`], ['متوسط الفاتورة', st.n ? r3(st.net / st.n) : 0, st.cancelled ? `${st.cancelled} ملغية بقيمة ${omr(st.cancelledV)}` : 'لا توجد فواتير ملغية']]) +
-      `<h3>حسب طريقة الدفع</h3>` + tbl(['طريقة الدفع', 'المبلغ'], rows, ['الإجمالي', r3(rows.reduce((a, r) => a + r[1], 0))]) + (eq(rows.reduce((a, r) => a + r[1], 0), st.net) ? '<p class="pill ok"><i data-lucide="check"></i> مجموع طرق الدفع يساوي صافي المبيعات</p>' : '<p class="pill m">مجموع طرق الدفع لا يساوي صافي المبيعات، راجع تقرير المطابقة</p>'); },
+    const tot = r3(rows.reduce((a, r) => a + r[1], 0)); tbl(['طريقة الدفع', 'المبلغ'], rows, ['الإجمالي', tot]); /* keeps the CSV rows */
+    const PCLR = {cash: '#2e6b4f', card: 'var(--green)', online: '#c09038', bank: '#6b3a1e', atcar: '#7a6f9b', gift: '#930918', giftbal: '#930918'}, ks = pays.filter(k => st.pay[k]).concat(st.gift ? ['giftbal'] : []), mx = Math.max(...rows.map(r => r[1]), 0.001);
+    return `<div class="rhero"><span>صافي المبيعات</span><b>${omr(st.net)} <small>${cur()}</small></b><div><span>${st.n} فاتورة</span><span>قبل الخصم ${omr(st.gross)}</span>${st.cancelled ? `<span>${st.cancelled} ملغية بقيمة ${omr(st.cancelledV)}</span>` : ''}</div></div>
+      <div class="r3"><div><span>الخصومات</span><b>${omr(st.disc)}</b></div><div><span>الضريبة</span><b>${omr(st.vat)}</b></div><div><span>متوسط الفاتورة</span><b>${omr(st.n ? r3(st.net / st.n) : 0)}</b></div></div>
+      <div class="rpay"><h3>حسب طريقة الدفع</h3>${rows.map((r, i) => `<div class="rbarw"><div class="row"><span class="sp">${esc(r[0])}</span><b>${omr(r[1])}</b></div><div class="rtr"><i style="width:${Math.max(2, Math.round(r[1] / mx * 100))}%;background:${PCLR[ks[i]] || '#888'}"></i></div></div>`).join('') || '<p class="mute small">لا توجد بيانات في هذه الفترة</p>'}` + (eq(rows.reduce((a, r) => a + r[1], 0), st.net) ? '<p class="pill ok"><i data-lucide="check"></i> مجموع طرق الدفع يساوي صافي المبيعات</p>' : '<p class="pill m">مجموع طرق الدفع لا يساوي صافي المبيعات، راجع تقرير المطابقة</p>') + '</div>'; },
   daily(os) { const days = {}; os.forEach(o => (days[dayKey(o.at)] ||= []).push(o)); const keys = Object.keys(days).sort().reverse();
     const rows = keys.map(d => { const st = salesStats(days[d]); const c = S.closes.find(x => x.date === d); const ok = c && eq(c.total, st.net);
       return [d, {h: String(st.n), t: st.n}, st.net, st.vat, r3(st.pay.cash || 0), r3((st.pay.card || 0) + (st.pay.bank || 0) + (st.pay.online || 0)), r3((st.pay.atcar || 0) + st.gift), {h: c ? (ok ? '<span class="pill ok">مُقفل</span>' : `<span class="pill m">الإقفال ${omr(c.total)}</span>`) : '<span class="pill g">غير مُقفل</span>', t: c ? (ok ? 'مقفل' : 'الإقفال ' + omr(c.total)) : 'غير مقفل'}]; });

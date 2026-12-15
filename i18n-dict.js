@@ -1,5 +1,14 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'اختر التقرير':'Choose a report',
+  'الملخص':'Summary',
+  'اليومية':'Daily',
+  'الأرباح':'Profit',
+  'الخزائن':'Accounts',
+  'النقاط':'Points',
+  'الخصومات':'Discounts',
+  'تصدير Excel':'Export Excel',
+  'طباعة':'Print',
   'إضافة الموظفين وتعديل صلاحياتهم للمالك فقط':'Only the owner adds staff and edits their permissions',
   'نشط':'Active',
   'كل موظف يدخل بإيميله ويشوف بس الأقسام المسموحة له':'Each staff member signs in with their email and sees only the sections allowed to them',
