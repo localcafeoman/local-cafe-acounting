@@ -30,8 +30,8 @@ try { var tv = JSON.parse(localStorage.getItem('lc.theme') || '{}'); for (var k 
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1797321636">
-<link rel="modulepreload" href="i18n-dict.js?v=1797321636">
+<link rel="modulepreload" href="app.js?v=1797339216">
+<link rel="modulepreload" href="i18n-dict.js?v=1797339216">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -220,7 +220,11 @@ textarea.in{min-height:80px;resize:vertical}
 .stp.has .stp-n{color:var(--ink)}
 .stp.has{box-shadow:0 8px 18px -8px rgb(15 35 60/.45),0 0 0 1.5px var(--green)}
 .item .stp{position:absolute;bottom:-10px;left:50%;transform:translateX(-50%)}
-.gv .item .stp{bottom:8px}
+.gv .item .art .stp{display:none}.prow{display:flex;align-items:center;justify-content:space-between;gap:6px}.prow .stp{display:none}
+.gv .prow .stp{display:flex;position:static;transform:none;padding:2px;gap:2px;flex:none}.gv .prow .price{white-space:nowrap;font-size:14px}
+.gv .prow .stp-b{width:28px;height:28px}.gv .prow .stp-b svg{width:15px;height:15px}.gv .prow .stp-n{min-width:16px;font-size:13px}
+.gv .prow .stp:not(.has){padding:0;background:none;box-shadow:none}.gv .prow .stp:not(.has) .stp-n,.gv .prow .stp:not(.has) .sub{display:none}.gv .prow .stp:not(.has) .stp-b.add{width:32px;height:32px}
+.gv .prow .stp.has{background:light-dark(#eef5fb,#2a3644);box-shadow:none}
 @keyframes pop{from{transform:scale(.3)}60%{transform:scale(1.25)}}
 .qty{display:inline-flex;align-items:center;gap:4px;background:var(--paper2);border-radius:12px;padding:3px}
 .qty b{min-width:24px;text-align:center}
@@ -505,7 +509,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1797321636"></script>
-<script type="module" src="app.js?v=1797321636"></script>
+<script src="icons.js?v=1797339216"></script>
+<script type="module" src="app.js?v=1797339216"></script>
 </body>
 </html>

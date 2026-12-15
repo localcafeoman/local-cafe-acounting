@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797321636';
+import {DICT} from './i18n-dict.js?v=1797339216';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -723,7 +723,7 @@ const plusBtn = p => { const q = pidQty(p.id); return `<div class="stp ${q ? 'ha
 function subFromCart(pid) { for (let i = cart.length - 1; i >= 0; i--) if (cart[i].pid === pid) { cart[i].qty--; if (cart[i].qty <= 0) cart.splice(i, 1); return; } }
 function itemCard(p) {
   const out = isOut(p);
-  return `<article class="card item ${out ? 'out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><div class="txt"><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><span class="price">${out ? '<span class="pill m">غير متوفر</span>' : money(p.price)}</span></div><div class="art">${artSVG(p)}${out ? '' : plusBtn(p)}</div></article>`;
+  return `<article class="card item ${out ? 'out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><div class="txt"><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><div class="prow"><span class="price">${out ? '<span class="pill m">غير متوفر</span>' : money(p.price)}</span>${out ? '' : plusBtn(p)}</div></div><div class="art">${artSVG(p)}${out ? '' : plusBtn(p)}</div></article>`;
 }
 function syncCats() { if (!$('.cats')) return; let cur = null; document.querySelectorAll('.msec').forEach(s => { if (s.getBoundingClientRect().top < 140) cur = s.dataset.sec; }); if (!cur) cur = document.querySelector('.msec')?.dataset.sec; document.querySelectorAll('.chip[data-cat]').forEach(c => { const on = c.dataset.cat === cur; if (on !== c.classList.contains('on')) { c.classList.toggle('on', on); if (on) { const sc = c.parentElement, cr = c.getBoundingClientRect(), sr = sc.getBoundingClientRect(); sc.scrollBy({left: (cr.left + cr.width / 2) - (sr.left + sr.width / 2), behavior: 'smooth'}); } } }); }
 addEventListener('scroll', () => { if ($('.cats')) syncCats(); }, {passive: true});
