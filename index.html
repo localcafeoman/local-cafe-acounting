@@ -30,8 +30,8 @@ try { var tv = JSON.parse(localStorage.getItem('lc.theme') || '{}'); for (var k 
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1797307616">
-<link rel="modulepreload" href="i18n-dict.js?v=1797307616">
+<link rel="modulepreload" href="app.js?v=1797308583">
+<link rel="modulepreload" href="i18n-dict.js?v=1797308583">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -131,6 +131,14 @@ textarea.in{min-height:80px;resize:vertical}
 .pc-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pc-meta span{font-size:12px;background:#f3f1ec;border-radius:8px;padding:2px 8px;color:#555}.pc-meta span.g{background:#e6f4ea;color:#1e7a3c}.pc-meta span.r{background:#fde8e8;color:#b3121f}
 .pc-side{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}.pc-st{font-size:11px;color:var(--mute);margin-bottom:4px}
 .tgl{position:relative;display:inline-block;width:46px;height:26px;cursor:pointer}.tgl input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.tgl i{position:absolute;inset:0;border-radius:99px;background:#cfcfcf;transition:.2s;pointer-events:none}.tgl i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:.2s}.tgl input:checked+i{background:var(--green)}.tgl input:checked+i::after{left:23px}
+.pform{display:flex;flex-direction:column;gap:12px}.pf-ph{display:flex;gap:14px;align-items:center;background:var(--paper,#fff);border:1px solid var(--line);border-radius:18px;padding:12px}
+.pf-img{flex:none;width:110px;height:110px;border-radius:16px;overflow:hidden;background:#f3f1ec}.pf-img img{width:100%;height:100%;object-fit:cover;display:block}
+.pf-noimg{width:100%;height:100%;border:1.5px dashed var(--line);border-radius:16px;display:grid;place-items:center;align-content:center;gap:4px;font-size:12px;color:var(--mute);text-align:center;cursor:pointer;padding:6px}.pf-noimg svg{width:26px;height:26px}
+.pf-pb [hidden]{display:none!important}.pf-pb{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}.pf-pb .btn{justify-content:center}.pf-red{color:#b3121f}
+.pf-card{background:var(--paper,#fff);border:1px solid var(--line);border-radius:18px;padding:12px;display:flex;flex-direction:column;gap:10px}.pf-card h4{margin:0;font-size:15px;display:flex;gap:6px;align-items:center;color:var(--maroon)}.pf-card h4 svg{width:18px;height:18px}
+.grid2.pf-g2{gap:10px;grid-template-columns:1fr 1fr}.pf-mg{align-self:flex-start;font-size:12px;background:#e6f4ea;color:#1e7a3c;border-radius:8px;padding:3px 10px;font-weight:600;margin-top:-4px}.pf-mg.bad{background:#fde8e8;color:#b3121f}.pf-mg[hidden]{display:none}
+.pf-en summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;font-weight:600;color:var(--maroon);font-size:14px;padding:4px 0}.pf-en summary::-webkit-details-marker{display:none}.pf-en summary svg{width:17px;height:17px}.pf-en .pf-chev{margin-inline-start:auto;transition:.2s}.pf-en[open] .pf-chev{transform:rotate(180deg)}.pf-en[open]>label{margin-top:10px}
+.pf-save{position:sticky;bottom:0;z-index:2;background:var(--bg,#fcf8ef);padding:10px 0 4px;margin-bottom:-4px;box-shadow:0 -8px 12px -10px #0002}.pf-save .btn.pri{min-height:48px;font-size:16px}
 @media(max-width:700px){.tbl.stack td.pth{display:block;width:auto;text-align:start;padding-bottom:2px}.tbl.stack td.pth::before{display:none}.pth img,.pth .noimg{width:84px;height:84px}}
 .oe{display:grid;gap:12px}.oe-g{display:grid;gap:10px}.oe-g.off,.oe-c.off{opacity:.55}.oe-h,.oe-c{display:grid;grid-template-columns:52px 1.3fr 1fr 92px 36px 36px;gap:6px;align-items:center}.oe-c .in{min-height:40px;padding:6px 10px}.oe-def{display:grid;place-items:center}.oe-def input{width:18px;height:18px;accent-color:var(--green)}
 @media(max-width:600px){.oe-h{display:none}.oe-c{grid-template-columns:30px 1fr 1fr 40px 40px;row-gap:4px}.oe-c .oe-p{grid-column:2/4}.oe-c>.in[data-oe=n]{grid-column:2/3}.oe-c>.in[data-oe=en]{grid-column:3/6}.oe-c{border-bottom:1px dashed var(--line);padding-bottom:6px}}
@@ -479,7 +487,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1797307616"></script>
-<script type="module" src="app.js?v=1797307616"></script>
+<script src="icons.js?v=1797308583"></script>
+<script type="module" src="app.js?v=1797308583"></script>
 </body>
 </html>

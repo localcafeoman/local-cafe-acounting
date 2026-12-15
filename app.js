@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797307616';
+import {DICT} from './i18n-dict.js?v=1797308583';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1982,13 +1982,20 @@ function qtyRec(p, v) {
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   const pid = p.id || uid(10); /* known before saving, so new groups can belong to this item */
-  sheet(`${sh(id ? 'تعديل صنف' : 'صنف جديد')}<form id="prf" class="sec" novalidate><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}"></label>
-  <div class="grid2"><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></div>
-  <div class="row" style="flex-wrap:nowrap;align-items:center"><div class="item" style="padding:0;display:block;--t:${tintOf(p)}"><div class="art" id="phPrev" style="width:84px;height:84px">${artSVG(p)}</div></div><label class="f sp">صورة الصنف (اختياري)<input class="in" type="file" accept="image/*" id="phIn"></label>${p.img ? '<button type="button" class="btn sm" id="phDel">إزالة الصورة</button>' : ''}<button type="button" class="btn sm" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button></div>
-  <div class="${can('cost') ? 'grid3' : 'grid2'}"><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label><label class="f">السعر<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${can('cost') ? `<label class="f">التكلفة<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
-  <label class="f"><span>الكمية المتوفرة</span><input class="in" name="dq" inputmode="numeric" dir="ltr" value="${hasQty(p) ? leftOf(p) : ''}" placeholder="فاضي = بدون حد"><span class="mute small">كل طلب ينقص منها، ولما توصل صفر يطلع الصنف «غير متوفر» للزبائن لين تضيف كمية جديدة. اكتب 0 عشان تخليه غير متوفر الحين، وخلها فاضية إذا ما تبي حد.</span></label>
-  <div class="f"><span>الخيارات اللي تظهر للزبون في هذا الصنف</span><div id="pog" class="pog"></div><span class="mute small">المجموعات هنا لهذا الصنف بس وما تظهر في أصناف ثانية. اضغط «مجموعة خيارات جديدة» عشان تضيف مثلاً الحجم أو نوع الحليب.</span></div>
-  <div class="row"><button class="btn pri sp">حفظ</button>${id ? `<button type="button" class="btn" data-del-prod="${id}"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
+  const cost = can('cost'), mgOf = (pr, c) => +pr > 0 ? Math.round((1 - (+c || 0) / (+pr / (1 + S.settings.vat / 100))) * 100) : null;
+  const mg0 = mgOf(p.price, p.cost);
+  sheet(`${sh(id ? 'تعديل الصنف' : 'صنف جديد')}<form id="prf" class="sec pform" novalidate>
+  <div class="pf-ph"><div class="pf-img" id="phPrev">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`}</div>
+  <div class="pf-pb"><label class="btn pri" for="phIn"><i data-lucide="image-plus"></i> <span id="phLbl">${p.img ? 'تغيير الصورة' : 'إضافة صورة'}</span></label><input type="file" accept="image/*" id="phIn" hidden>
+  <div class="row" style="flex-wrap:nowrap"><button type="button" class="btn sp" id="phCrop" ${p.img ? '' : 'hidden'}><i data-lucide="crop"></i> قص</button><button type="button" class="btn sp pf-red" id="phDel" ${p.img ? '' : 'hidden'}><i data-lucide="trash-2"></i> إزالة</button></div></div></div>
+  <div class="pf-card"><h4><i data-lucide="file-text"></i> معلومات الصنف</h4><label class="f">الاسم<input class="in" name="name" value="${esc(p.name)}" required></label><label class="f">الوصف<input class="in" name="desc" value="${esc(p.desc)}" placeholder="مثلاً: إسبريسو مع حليب مخملي"></label>
+  <details class="pf-en"><summary><i data-lucide="languages"></i> بالإنجليزي (اختياري)<i data-lucide="chevron-down" class="pf-chev"></i></summary><label class="f">الاسم بالإنجليزي<input class="in" name="nameEn" dir="ltr" value="${esc(p.nameEn || '')}" placeholder="Latte"></label><label class="f">الوصف بالإنجليزي<input class="in" name="descEn" dir="ltr" value="${esc(p.descEn || '')}"></label></details></div>
+  <div class="pf-card"><h4><i data-lucide="wallet"></i> السعر والمخزون</h4><label class="f">القسم<select class="in" name="cat">${S.cats.map(c => `<option value="${esc(c.id)}" ${c.id === p.cat ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+  <div class="grid2 pf-g2"><label class="f">السعر (${cur()})<input class="in" name="price" inputmode="decimal" dir="ltr" value="${esc(p.price)}"></label>${cost ? `<label class="f">التكلفة (${cur()})<input class="in" name="cost" inputmode="decimal" dir="ltr" value="${esc(p.cost)}"></label>` : ''}</div>
+  ${cost ? `<div class="pf-mg" id="pfMg" ${mg0 === null ? 'hidden' : ''}>الهامش <b>${mg0 ?? 0}%</b></div>` : ''}
+  <label class="f"><span>الكمية المتوفرة</span><input class="in" name="dq" inputmode="numeric" dir="ltr" value="${hasQty(p) ? leftOf(p) : ''}" placeholder="فاضي = بدون حد"><span class="mute small">كل طلب ينقص منها، ولما توصل صفر يصير «غير متوفر» تلقائياً. اكتب 0 عشان تخليه غير متوفر الحين.</span></label></div>
+  <div class="pf-card"><h4><i data-lucide="coffee"></i> الخيارات والإضافات</h4><div id="pog" class="pog"></div><span class="mute small">هذي الخيارات لهذا الصنف بس، مثل الحجم أو نوع الحليب.</span></div>
+  <div class="row pf-save"><button class="btn pri sp"><i data-lucide="check"></i> حفظ</button>${id ? `<button type="button" class="btn pf-red" data-del-prod="${id}" aria-label="حذف"><i data-lucide="trash-2"></i></button>` : ''}</div></form>`, el => {
     let img = p.img || '';
     const W = optOut(), fresh = new Set(); let edit = null;
     let og = (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => W.g[k]?.own === pid), ox = [...(p.ox || [])];
@@ -2005,10 +2012,13 @@ function prodForm(id) {
       if (d.oeDone) { edit = null; return drawOg(); }
       if ('pnew' in d) { const k = oeNewGroup(W, pid); fresh.add(k + ':0'); og = [...og, k]; edit = k; drawOg(); setTimeout(() => pog.querySelector(`[data-oe="gn"][data-k="${k}"]`)?.focus(), 30); return; }
       const r = oeClick(W, fresh, b, pog); if (r === 'wait') return; if (r === 'gdel') { og = og.filter(x => W.g[x]); edit = null; } if (r) drawOg(); };
-    const setImg = v => { img = v; $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; const rc = $('#phCrop', el); if (rc) rc.hidden = false; };
+    const phShow = on => { $('#phCrop', el).hidden = $('#phDel', el).hidden = !on; $('#phLbl', el).textContent = on ? 'تغيير الصورة' : 'إضافة صورة'; };
+    const setImg = v => { img = v; $('#phPrev', el).innerHTML = `<img src="${img}" alt="">`; phShow(true); };
+    const mgUp = () => { const m = $('#pfMg', el); if (!m) return; const f = $('#prf', el), v = mgOf(f.price.value, f.cost.value); m.hidden = v === null; m.querySelector('b').textContent = (v ?? 0) + '%'; m.classList.toggle('bad', v !== null && v < 0); };
+    $('#prf', el).addEventListener('input', ev => { if (ev.target.name === 'price' || ev.target.name === 'cost') mgUp(); });
     $('#phIn', el).onchange = ev => { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cropImage(r.result, setImg); r.readAsDataURL(f); ev.target.value = ''; };
     $('#phCrop', el).onclick = () => img && cropImage(img, setImg);
-    const pd = $('#phDel', el); if (pd) pd.onclick = () => { img = ''; $('#phPrev', el).innerHTML = artSVG({...p, img: ''}); pd.remove(); };
+    $('#phDel', el).onclick = () => { img = ''; $('#phPrev', el).innerHTML = `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`; icons(); phShow(false); };
     $('#prf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); if (!d.name.trim() || !(+d.price > 0)) return toast('الاسم والسعر مطلوبة');
       if (W.dirty) { const er = oeCheck(W); if (er) return toast(er); optSave(W).catch(fail); }
       const rec = {name: d.name.trim(), desc: d.desc.trim(), nameEn: (d.nameEn || '').trim(), descEn: (d.descEn || '').trim(), cat: d.cat, price: +d.price, cost: can('cost') ? +d.cost || 0 : +p.cost || 0, img, og: og.filter(k => W.g[k]), ox: ox.filter(x => og.includes(x.split(':')[0])), active: p.active ?? true, ord: p.ord ?? S.products.length, ...qtyRec(p, d.dq)}; if (img.length > 900000) return toast('الصورة كبيرة جداً'); put('products', pid, rec); closeSheet(); };
