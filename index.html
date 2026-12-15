@@ -30,8 +30,8 @@ try { var tv = JSON.parse(localStorage.getItem('lc.theme') || '{}'); for (var k 
 })();
 </script>
 <link rel="modulepreload" href="fb.js">
-<link rel="modulepreload" href="app.js?v=1797305813">
-<link rel="modulepreload" href="i18n-dict.js?v=1797305813">
+<link rel="modulepreload" href="app.js?v=1797307616">
+<link rel="modulepreload" href="i18n-dict.js?v=1797307616">
 <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -121,6 +121,16 @@ textarea.in{min-height:80px;resize:vertical}
 .cats-in::-webkit-scrollbar{display:none}
 .pth{width:76px}.pth img{display:block;width:64px;height:64px;object-fit:cover;border-radius:14px;background:var(--paper2);border:1px solid var(--line)}
 .pth .noimg{width:64px;height:64px;border-radius:14px;border:1.5px dashed var(--line);display:grid;place-items:center;align-content:center;gap:2px;font-size:10px;color:var(--mute);text-align:center}.pth .noimg svg{width:18px;height:18px}
+.pcbar{display:flex;flex-direction:column;gap:10px;margin:0 0 14px}.pcq{position:relative;display:block}.pcq svg{position:absolute;inset-inline-start:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mute);pointer-events:none}.pcq .in{padding-inline-start:42px;border-radius:14px;width:100%}
+.pcchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.pcchips::-webkit-scrollbar{display:none}.pcchips .chip{min-height:38px;padding:0 16px;font-size:14px}
+.pcsec{margin-bottom:18px}.pch{margin:4px 4px 10px;font-size:19px;display:flex;align-items:baseline;gap:8px}.pch small{font-family:'IBM Plex Sans Arabic',sans-serif;font-size:13px;font-weight:500;color:var(--mute)}
+.pcl{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(340px,1fr))}@media(max-width:700px){.pcl{grid-template-columns:1fr}}
+.pc{display:flex;gap:12px;align-items:center;background:var(--paper,#fff);border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 2px 8px #0000000a}.pc[hidden],.pcsec[hidden]{display:none}
+.pc.off{opacity:.6}.pc-img img,.pc-img .noimg{width:74px;height:74px;border-radius:14px;object-fit:cover;display:block;flex:none}.pc-img .noimg{border:1.5px dashed var(--line);display:grid;place-items:center;align-content:center;gap:2px;font-size:10px;color:var(--mute);text-align:center}.pc-img .noimg svg{width:18px;height:18px}
+.pc-mid{flex:1;min-width:0}.pc-nm{display:block;font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pc-pr{color:var(--maroon);font-weight:700;margin-top:2px}
+.pc-meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.pc-meta span{font-size:12px;background:#f3f1ec;border-radius:8px;padding:2px 8px;color:#555}.pc-meta span.g{background:#e6f4ea;color:#1e7a3c}.pc-meta span.r{background:#fde8e8;color:#b3121f}
+.pc-side{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none}.pc-st{font-size:11px;color:var(--mute);margin-bottom:4px}
+.tgl{position:relative;display:inline-block;width:46px;height:26px;cursor:pointer}.tgl input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.tgl i{position:absolute;inset:0;border-radius:99px;background:#cfcfcf;transition:.2s;pointer-events:none}.tgl i::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0003;transition:.2s}.tgl input:checked+i{background:var(--green)}.tgl input:checked+i::after{left:23px}
 @media(max-width:700px){.tbl.stack td.pth{display:block;width:auto;text-align:start;padding-bottom:2px}.tbl.stack td.pth::before{display:none}.pth img,.pth .noimg{width:84px;height:84px}}
 .oe{display:grid;gap:12px}.oe-g{display:grid;gap:10px}.oe-g.off,.oe-c.off{opacity:.55}.oe-h,.oe-c{display:grid;grid-template-columns:52px 1.3fr 1fr 92px 36px 36px;gap:6px;align-items:center}.oe-c .in{min-height:40px;padding:6px 10px}.oe-def{display:grid;place-items:center}.oe-def input{width:18px;height:18px;accent-color:var(--green)}
 @media(max-width:600px){.oe-h{display:none}.oe-c{grid-template-columns:30px 1fr 1fr 40px 40px;row-gap:4px}.oe-c .oe-p{grid-column:2/4}.oe-c>.in[data-oe=n]{grid-column:2/3}.oe-c>.in[data-oe=en]{grid-column:3/6}.oe-c{border-bottom:1px dashed var(--line);padding-bottom:6px}}
@@ -469,7 +479,7 @@ textarea.in{min-height:80px;resize:vertical}
 <body>
 <div id="app"><div class="login"><img src="logo-green.png" alt="Local cafe" style="width:200px"></div></div>
 <div id="layer"></div>
-<script src="icons.js?v=1797305813"></script>
-<script type="module" src="app.js?v=1797305813"></script>
+<script src="icons.js?v=1797307616"></script>
+<script type="module" src="app.js?v=1797307616"></script>
 </body>
 </html>

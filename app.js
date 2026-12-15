@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797305813';
+import {DICT} from './i18n-dict.js?v=1797307616';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1887,9 +1887,32 @@ function custDel(k) {
 }
 
 /* ---------- products ---------- */
+/* Products page: one compact card per item, with a search box and category chips (filtered in place, no re-render). */
+const pf = {q: '', cat: ''};
+const pfMatch = (p, q) => !q || (p.name + ' ' + (p.nameEn || '')).toLowerCase().includes(q);
+function pfApply() {
+  const q = pf.q.trim().toLowerCase();
+  document.querySelectorAll('.pcsec').forEach(sec => { let n = 0;
+    sec.querySelectorAll('.pc').forEach(c => { const on = !q || c.dataset.pq.includes(q); c.hidden = !on; if (on) n++; });
+    sec.hidden = (pf.cat && sec.dataset.pc !== pf.cat) || (q && !n); });
+  document.querySelectorAll('[data-pcat]').forEach(b => b.classList.toggle('on', b.dataset.pcat === pf.cat));
+  const e = $('#pcNone'); if (e) e.hidden = !!document.querySelector('.pcsec:not([hidden])');
+}
 function vProducts() {
-  return PH('الأصناف والأقسام', can('cost') ? 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح' : 'الأسعار شاملة الضريبة', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف</button></div>`) +
-  S.cats.map(c => `<div class="card" style="margin-bottom:14px"><div class="pad row"><h3 class="sp">${esc(c.name)}</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>الصورة</th><th>الصنف</th><th class="n">السعر</th>${can('cost') ? '<th class="n">التكلفة</th><th class="n">الهامش</th>' : ''}<th>متاح</th><th></th></tr></thead><tbody>${S.products.filter(p => p.cat === c.id).map(p => `<tr><td class="pth">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async" fetchpriority="high">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</td><td><b>${esc(p.name)}</b>${hasQty(p) ? ` <span class="pill ${isOut(p) ? 'm' : 'g'}">${isOut(p) ? 'غير متوفر' : 'باقي ' + leftOf(p)}</span>` : ''}<div class="mute small">${esc(p.desc)}</div></td><td class="n">${money(p.price)}</td>${can('cost') ? `<td class="n">${omr(p.cost)}</td><td class="n">${p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0}%</td>` : ''}<td><label class="chk"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}> ${p.active ? 'متاح' : 'مخفي'}</label></td><td class="n"><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></td></tr>`).join('') || '<tr><td class="mute">لا أصناف</td></tr>'}</tbody></table></div></div>`).join('');
+  const q = pf.q.trim().toLowerCase(), cost = can('cost');
+  const card = p => { const mg = p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0;
+    return `<div class="pc ${p.active ? '' : 'off'}" data-pq="${esc((p.name + ' ' + (p.nameEn || '')).toLowerCase())}" ${pfMatch(p, q) ? '' : 'hidden'}>
+    <div class="pc-img">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</div>
+    <div class="pc-mid"><b class="pc-nm">${esc(p.name)}</b><div class="pc-pr">${money(p.price)}</div>
+    <div class="pc-meta">${cost ? `<span>التكلفة ${omr(p.cost)}</span><span>الهامش ${mg}%</span>` : ''}${hasQty(p) ? `<span class="${isOut(p) ? 'r' : 'g'}">${isOut(p) ? 'غير متوفر' : 'باقي ' + leftOf(p)}</span>` : ''}</div></div>
+    <div class="pc-side"><label class="tgl" title="متاح"><input type="checkbox" data-avail="${p.id}" ${p.active ? 'checked' : ''}><i></i></label><span class="pc-st">${p.active ? 'متاح' : 'مخفي'}</span><button class="btn sm icon ghost" data-prod="${p.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button></div></div>`; };
+  let vis = 0;
+  const secs = S.cats.map(c => { const ps = S.products.filter(p => p.cat === c.id); const n = ps.filter(p => pfMatch(p, q)).length; const show = !((pf.cat && pf.cat !== c.id) || (q && !n)); if (show) vis++;
+    return `<section class="pcsec" data-pc="${c.id}" ${show ? '' : 'hidden'}><h3 class="pch">${esc(c.name)} <small>${ps.length} أصناف</small></h3><div class="pcl">${ps.map(card).join('') || '<p class="mute small">لا أصناف</p>'}</div></section>`; }).join('');
+  return PH('الأصناف والأقسام', cost ? 'الأسعار شاملة الضريبة · التكلفة تُستخدم لحساب الربح' : 'الأسعار شاملة الضريبة', `<div class="row"><button class="btn" data-act="cat-new"><i data-lucide="folder-plus"></i> إضافة قسم</button><button class="btn pri" data-act="prod-new"><i data-lucide="plus"></i> صنف جديد</button></div>`) +
+  `<div class="pcbar"><label class="pcq"><i data-lucide="search"></i><input class="in" id="pcQ" type="search" placeholder="ابحث عن صنف…" value="${esc(pf.q)}"></label>
+  <div class="chips pcchips"><button type="button" class="chip ${pf.cat ? '' : 'on'}" data-pcat="">الكل</button>${S.cats.map(c => `<button type="button" class="chip ${pf.cat === c.id ? 'on' : ''}" data-pcat="${c.id}">${esc(c.name)}</button>`).join('')}</div></div>` +
+  secs + `<p class="mute" id="pcNone" ${vis ? 'hidden' : ''}>ما في صنف بهذا الاسم</p>`;
 }
 /* Square photo cropper: drag to move, slider or pinch to zoom. Saves a 420×420 photo. */
 function cropImage(src, done) {
@@ -2266,12 +2289,13 @@ function afterStaff(r) {
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'audit') { bindRange('auR', au); const i = $('#auQ'); if (i) i.oninput = () => { au.q = i.value; const pos = i.selectionStart; render(); const j = $('#auQ'); j.focus(); j.setSelectionRange(pos, pos); }; const w = $('#auW'); if (w) w.onchange = () => { au.who = w.value; render(); }; }
   if (r === 'sales') { bindRange('invR', inv); const i = $('#invQ'); if (i) i.oninput = () => { inv.q = i.value; inv.page = 1; const pos = i.selectionStart; render(); const j = $('#invQ'); j.focus(); j.setSelectionRange(pos, pos); }; }
+  if (r === 'products') { const i = $('#pcQ'); if (i) i.oninput = () => { pf.q = i.value; pfApply(); }; }
   if (r === 'reports') { bindRange('repR', rp); if ($('#repT')) $('#repT').onclick = e => { const b = e.target.closest('[data-rt]'); if (b) { rp.type = b.dataset.rt; render(); } }; }
 }
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-sub],[data-stp],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
+  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-sub],[data-stp],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail],[data-pcat]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
   if (d.land) return landPick(d.land);
@@ -2299,7 +2323,8 @@ document.addEventListener('click', e => {
   if (d.cpnShare) return cpnShare(d.cpnShare);
   if (d.emp) return empForm(d.emp);
   if (d.giftShare) return giftShare(S.gifts.find(g => g.code === d.giftShare));
-  if (d.avail) { put('products', d.avail, {active: t.checked}); return; }
+  if ('pcat' in d) { pf.cat = d.pcat; pfApply(); return; }
+  if (d.avail) { const c = t.closest('.pc'); if (c) { c.classList.toggle('off', !t.checked); const l = c.querySelector('.pc-st'); if (l) l.textContent = t.checked ? 'متاح' : 'مخفي'; } put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'emp-del': () => empDel(d.id), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 

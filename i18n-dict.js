@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'ابحث عن صنف…':'Search items…',
+  'ما في صنف بهذا الاسم':'No item with this name',
   'نقّص':'Decrease',
   '(70 حرف بالكثير)':'(70 characters max)',
   'حرف بالكثير)':'characters max)',
