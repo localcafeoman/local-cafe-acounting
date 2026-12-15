@@ -1,5 +1,6 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'نقّص':'Decrease',
   '(70 حرف بالكثير)':'(70 characters max)',
   'حرف بالكثير)':'characters max)',
   'لون خط بطاقة الهدية':'Gift card text colour',

@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797291111';
+import {DICT} from './i18n-dict.js?v=1797305813';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -717,7 +717,10 @@ function renderMenu(bannerText) {
   </div>`;
   bump = false; icons(); syncCats();
 }
-const plusBtn = p => { const q = pidQty(p.id); return `<button class="plus" data-add="${p.id}" aria-label="أضف ${esc(p.name)}"><i data-lucide="plus"></i>${q ? `<b>${q}</b>` : ''}</button>`; };
+/* The + 0 − stepper on each menu item (customer menu, cashier and gift shop). */
+const plusBtn = p => { const q = pidQty(p.id); return `<div class="stp ${q ? 'has' : ''}" data-stp><button type="button" class="stp-b add" data-add="${p.id}" aria-label="أضف ${esc(p.name)}"><i data-lucide="plus"></i></button><b class="stp-n">${q}</b><button type="button" class="stp-b sub" data-sub="${p.id}" aria-label="نقّص ${esc(p.name)}" ${q ? '' : 'disabled'}><i data-lucide="minus"></i></button></div>`; };
+/* − takes one off the newest cart line of that item. */
+function subFromCart(pid) { for (let i = cart.length - 1; i >= 0; i--) if (cart[i].pid === pid) { cart[i].qty--; if (cart[i].qty <= 0) cart.splice(i, 1); return; } }
 function itemCard(p) {
   const out = isOut(p);
   return `<article class="card item ${out ? 'out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><div class="txt"><h3>${esc(p.name)}</h3><p>${esc(p.desc)}</p><span class="price">${out ? '<span class="pill m">غير متوفر</span>' : money(p.price)}</span></div><div class="art">${artSVG(p)}${out ? '' : plusBtn(p)}</div></article>`;
@@ -2268,11 +2271,13 @@ function afterStaff(r) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
+  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-sub],[data-stp],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
   if (d.land) return landPick(d.land);
   if (d.add) { e.stopPropagation(); addToCart(d.add); renderMenuKeep(); return; }
+  if (d.sub) { e.stopPropagation(); subFromCart(d.sub); renderMenuKeep(); return; }
+  if ('stp' in d) return; /* a tap on the number does nothing */
   if (d.star) { const c = $('#rateC')?.value || ''; rateStars[d.oid] = +d.star; renderTrack(d.oid); if ($('#rateC')) $('#rateC').value = c; return; }
   if (d.line) { changeLine(d.line, +d.d); cartCount() ? checkout() : closeSheet(); renderMenuKeep(); return; }
   if (d.open) return itemSheet(d.open);
