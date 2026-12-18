@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797560459';
+import {DICT} from './i18n-dict.js?v=1797597369';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1522,9 +1522,9 @@ const daysAgo = n => dayKey(Date.now() - n * 864e5);
 const inv = {preset: '30', from: daysAgo(29), to: today(), q: '', page: 1};
 const RANGES = [['today', 'اليوم', () => [today(), today()]], ['7', '7 أيام', () => [daysAgo(6), today()]], ['month', 'هذا الشهر', () => [monthStart(), today()]], ['30', '30 يوم', () => [daysAgo(29), today()]], ['all', 'الكل', () => ['', today()]]];
 const rangeBar = (st, id) => `<div class="row rbar" id="${id}" style="gap:8px;margin-bottom:14px"><div class="seg">${RANGES.map(([k, n]) => `<button type="button" class="${st.preset === k ? 'on' : ''}" data-rk="${k}">${n}</button>`).join('')}</div><label class="row" style="gap:6px"><span class="small mute">من</span><input type="date" class="in" data-rf="from" value="${st.from}" max="${today()}" style="width:auto"></label><label class="row" style="gap:6px"><span class="small mute">إلى</span><input type="date" class="in" data-rf="to" value="${st.to}" max="${today()}" style="width:auto"></label></div>`;
-function bindRange(id, st) { const bar = $('#' + id); if (!bar) return;
-  bar.onclick = e => { const b = e.target.closest('[data-rk]'); if (!b) return; const [f, t] = RANGES.find(x => x[0] === b.dataset.rk)[2](); Object.assign(st, {preset: b.dataset.rk, from: f, to: t, page: 1}); render(); };
-  bar.onchange = e => { const k = e.target.dataset.rf; if (!k) return; st[k] = e.target.value || (k === 'to' ? today() : ''); st.preset = ''; st.page = 1; render(); }; }
+function bindRange(id, st, cb = render) { const bar = $('#' + id); if (!bar) return;
+  bar.onclick = e => { const b = e.target.closest('[data-rk]'); if (!b) return; const [f, t] = RANGES.find(x => x[0] === b.dataset.rk)[2](); Object.assign(st, {preset: b.dataset.rk, from: f, to: t, page: 1}); cb(); };
+  bar.onchange = e => { const k = e.target.dataset.rf; if (!k) return; st[k] = e.target.value || (k === 'to' ? today() : ''); st.preset = ''; st.page = 1; cb(); }; }
 function dayOrders(day) {
   const since = new Date(dayStart(today()) - 35 * 864e5);
   if (new Date(day + 'T12:00') >= since) return S.orders.filter(o => dayKey(o.at) === day);
@@ -1567,7 +1567,7 @@ function closeDay() {
 }
 /* ---------- reports ---------- */
 const rp = {preset: 'month', from: monthStart(), to: today(), type: 'summary', page: 1};
-const REP = [['summary', 'ملخص المبيعات', 'chart-column', 'الملخص'], ['daily', 'المبيعات اليومية', 'calendar-days', 'اليومية'], ['items', 'الأصناف', 'coffee'], ['purchases', 'المشتريات', 'package'], ['pl', 'الأرباح والخسائر', 'trending-up', 'الأرباح'], ['vat', 'الضريبة', 'percent'], ['accounts', 'الخزائن والبنوك', 'landmark', 'الخزائن'], ['gifts', 'الهدايا', 'gift'], ['points', 'نقاط الولاء', 'star', 'النقاط'], ['customers', 'العملاء', 'users'], ['check', 'المطابقة', 'shield-check']];
+const REP = [['summary', 'ملخص المبيعات', 'chart-column', 'الملخص'], ['daily', 'المبيعات اليومية', 'calendar-days', 'اليومية'], ['items', 'الأصناف', 'coffee'], ['purchases', 'المشتريات', 'package'], ['pl', 'الأرباح والخسائر', 'trending-up', 'الأرباح'], ['vat', 'الضريبة', 'percent'], ['accounts', 'الخزائن والبنوك', 'landmark', 'الخزائن'], ['gifts', 'الهدايا', 'gift'], ['points', 'نقاط الولاء', 'star', 'النقاط'], ['customers', 'العملاء', 'users'], ['staff', 'معاملات الموظفين', 'clipboard-list', 'الموظفين'], ['check', 'المطابقة', 'shield-check']];
 const r3 = n => +(+n || 0).toFixed(3); const eq = (a, b) => Math.abs(r3(a) - r3(b)) < 0.0015;
 const inSpan = (at, from, to) => { const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5; return at >= a && at < b; };
 const vatOf = (amount, incl) => incl ? r3(amount - amount / (1 + (S.settings.vat ?? 5) / 100)) : 0;
@@ -1581,6 +1581,26 @@ function salesStats(os) {
   const st = {n: v.length, gross: 0, disc: 0, net: 0, gift: 0, vat: 0, cost: 0, cancelled: cx.length, cancelledV: r3(cx.reduce((a, o) => a + amt(o), 0)), pay: {}};
   v.forEach(o => { st.gross += o.sub; st.disc += o.disc; st.net += amt(o); st.gift += o.giftUse || 0; st.vat += o.vat; st.pay[o.pay] = (st.pay[o.pay] || 0) + o.total; (o.items || []).forEach(l => st.cost += (l.cost || 0) * l.qty); });
   ['gross', 'disc', 'net', 'gift', 'vat', 'cost'].forEach(k => st[k] = r3(st[k])); st.exVat = r3(st.net - st.vat); return st;
+}
+/* Employee transactions: whose hands each sale went through. A cashier order belongs to the cashier who entered it (staffId);
+   a customer order to whoever tapped «استلمت المبلغ» or delivered it unpaid (paidById, or paidBy name on older orders); orders paid online belong to no one. */
+const TX_ON = '~online', TX_NA = '~none';
+function txOwner(o) { if (o.staffId) return [o.staffId, 0]; if (o.paidById) return [o.paidById, 1];
+  if (o.paidBy) { const e = S.employees.find(x => x.name === o.paidBy); if (e) return [e.id, 1]; }
+  return [o.pay === 'online' ? TX_ON : TX_NA, 0]; }
+function txGroups(os) { const m = {}; os.filter(valid).forEach(o => { const [k, got] = txOwner(o); const x = m[k] ||= {n: 0, cash: 0, card: 0, other: 0, total: 0, list: []};
+    x.n++; x.total += o.total; if (o.pay === 'cash') x.cash += o.total; else if (o.pay === 'card' || o.pay === 'bank') x.card += o.total; else x.other += o.total; x.list.push({o, got}); });
+  Object.values(m).forEach(x => { ['cash', 'card', 'other', 'total'].forEach(k => x[k] = r3(x[k])); x.list.sort((a, b) => b.o.at - a.o.at); }); return m; }
+const txName = k => k === TX_ON ? 'أونلاين (الزبون دفع)' : k === TX_NA ? 'غير محدد' : (S.employees.find(e => e.id === k)?.name || 'موظف محذوف');
+const etx = {preset: 'today', from: today(), to: today(), id: ''};
+function empTx(id, from) { if (id) { etx.id = id; Object.assign(etx, from ? {preset: from.preset, from: from.from, to: from.to} : {preset: 'today', from: today(), to: today()}); }
+  const os = rangeOrders(etx.from, etx.to), x = os && (txGroups(os)[etx.id] || {n: 0, cash: 0, card: 0, other: 0, total: 0, list: []});
+  const body = !os ? '<div class="empty">جاري تحميل البيانات…</div>' : `<div class="r3 etx-k"><div><span>معاملة</span><b>${x.n}</b></div><div><span>الإجمالي ${cur()}</span><b>${omr(x.total)}</b></div><div><span>منها نقدي</span><b>${omr(x.cash)}</b></div></div>
+    <div class="scroll"><table class="tbl rep etx"><thead><tr><th>رقم الطلب</th><th class="n">الوقت</th><th class="n">الدفع</th><th class="n">المبلغ</th></tr></thead><tbody>${x.list.map(({o, got}) => `<tr><td><b>#${esc(o.no)}</b></td><td class="n">${etx.from !== etx.to ? `<span class="mute small">${dayKey(o.at).slice(5)}</span> ` : ''}${fmtTime(o.at)}</td><td class="n">${esc(PAY[o.pay] || o.pay || '')}${got ? ' <span class="stf-c y" title="طلب زبون، هو اللي استلم مبلغه">استلم</span>' : ''}</td><td class="n">${omr(o.total)}</td></tr>`).join('') || '<tr><td colspan="4" class="mute">ما فيه معاملات في هذي الفترة</td></tr>'}</tbody>${x.n ? `<tfoot><tr><th>${x.n} معاملة</th><th></th><th></th><th class="n">${omr(x.total)}</th></tr></tfoot>` : ''}</table></div>
+    ${x.list.some(l => l.got) ? '<p class="small mute">«استلم» = طلب زبون، والموظف هو اللي استلم مبلغه أو سلّمه.</p>' : ''}`;
+  sheet(`<h2>معاملات ${esc(txName(etx.id))}</h2>${rangeBar(etx, 'etxR')}${body}<button class="btn block" data-close>إغلاق</button>`, el => { bindRange('etxR', etx, () => empTx());
+    $('[data-close]', el).onclick = closeSheet; });
+  if (!os) setTimeout(() => { if ($('#etxR')) empTx(); }, 700);
 }
 function vReports() {
   const os = rangeOrders(rp.from, rp.to);
@@ -1635,6 +1655,11 @@ const REPF = {
   customers(os) { const m = {}; os.filter(valid).forEach(o => { const k = phoneIntl(o.phone || '') || 'بدون رقم'; const x = m[k] ||= {phone: o.phone || '', n: 0, v: 0, last: 0}; x.n++; x.v += amt(o); x.last = Math.max(x.last, o.at); });
     const rows = Object.values(m).sort((a, b) => b.v - a.v).map(x => [{h: `<span dir="ltr">${esc(x.phone || 'بدون رقم')}</span>`, t: x.phone || 'بدون رقم'}, {h: String(x.n), t: x.n}, r3(x.v), r3(x.v / x.n), dayKey(x.last)]);
     return krow([['عملاء في الفترة', `${Object.keys(m).length}`, '', 1]]) + tbl(['العميل', 'الطلبات', 'المشتريات', 'متوسط الطلب', 'آخر طلب'], rows, ['الإجمالي', String(rows.reduce((a, r) => a + r[1].t, 0)), r3(rows.reduce((a, r) => a + r[2], 0)), '', '']); },
+  staff(os) { const m = txGroups(os); const ks = Object.keys(m).sort((a, b) => (a[0] === '~') - (b[0] === '~') || m[b].total - m[a].total);
+    const rows = ks.map(k => [{h: k[0] === '~' ? esc(txName(k)) : `<button type="button" class="lnk" data-act="emp-tx" data-id="${k}">${esc(txName(k))}</button>`, t: txName(k)}, {h: String(m[k].n), t: m[k].n}, m[k].cash, m[k].card, m[k].other, m[k].total]);
+    const t = f => r3(ks.reduce((a, k) => a + m[k][f], 0));
+    return tbl(['الموظف', 'المعاملات', 'نقدي', 'شبكة وتحويل', 'أخرى', 'الإجمالي'], rows, ['الإجمالي', String(ks.reduce((a, k) => a + m[k].n, 0)), t('cash'), t('card'), t('other'), t('total')]) +
+      '<p class="small mute">اضغط على اسم الموظف تطلع أرقام معاملاته. طلب الكاشير ينحسب للي دخّله، وطلب الزبون للي استلم مبلغه، والمدفوع أونلاين ما ينحسب على أحد. «أخرى» = عند الاستلام أو هدية أو أونلاين.</p>'; },
   check(os) { const issues = []; const okL = [];
     const bad = os.filter(o => { const s2 = r3((o.items || []).reduce((a, l) => a + l.qty * l.price, 0)); return !eq(s2, o.sub) || !eq(o.sub - o.disc, o.total + (o.giftUse || 0)); });
     bad.length ? issues.push(['فواتير حسابها غير متطابق (الأصناف أو الخصم لا يساوي الإجمالي)', bad.map(o => '#' + o.no).join('، ')]) : okL.push('كل فاتورة: مجموع الأصناف ناقص الخصم يساوي إجمالي الفاتورة');
@@ -2242,13 +2267,14 @@ function vStaff() {
   const head = PH('الموظفين والصلاحيات', 'كل موظف يدخل بإيميله ويشوف بس الأقسام المسموحة له', isOwner() ? '' : '<span class="pill g">إضافة الموظفين وتعديل صلاحياتهم للمالك فقط</span>') +
     `<div class="stf-stats"><div><b>${S.employees.length}</b><span>موظفين</span></div><div><b>${S.employees.filter(e => e.active).length}</b><span>نشطين</span></div><div><b>${td}</b><span>طلب اليوم</span></div></div>` +
     (isOwner() ? `<button class="btn pri block stf-add" data-act="emp-new"><i data-lucide="user-plus"></i> إضافة موظف</button>` : '');
-  const card = e => { const sold = S.orders.filter(o => o.staffId === e.id && dayKey(o.at) === today()).length, own = e.role === 'owner', c = ROLE_CLR[e.role] || ROLE_CLR.cashier;
+  const txT = txGroups(S.orders.filter(o => dayKey(o.at) === today()));
+  const card = e => { const tx = txT[e.id], sold = tx ? tx.n : 0, own = e.role === 'owner', c = ROLE_CLR[e.role] || ROLE_CLR.cashier;
     const ps = ALLP.filter(p => e.perms.includes(p[0]));
     return `<article class="stf ${e.active ? '' : 'off'}"><div class="stf-r"><span class="stf-av" style="background:${e.active ? c[0] : '#9a9a9a'}">${esc((e.name || '?')[0])}</span>
     <div class="stf-mid"><div class="stf-nm"><b>${esc(e.name)}</b><span class="stf-role" style="background:${c[1]};color:${c[2]}">${own ? '👑 ' : ''}${ROLES[e.role] || ''}</span></div><div class="stf-em" dir="ltr">${esc(e.email || '')}</div></div>
     ${isOwner() ? `<button class="btn sm icon" data-emp="${e.id}" aria-label="تعديل"><i data-lucide="pencil"></i></button>${e.id !== me.id ? `<button class="btn sm icon" data-act="emp-del" data-id="${e.id}" aria-label="حذف" style="color:#b3121f"><i data-lucide="trash-2"></i></button>` : ''}` : ''}</div>
-    ${own ? `<div class="stf-ft"><span class="stf-c y">كل الصلاحيات</span>${sold ? `<span class="stf-c">${sold} طلب اليوم</span>` : ''}</div>`
-      : `<details class="stf-d"><summary class="stf-ft">${e.active ? '<span class="stf-c g">● نشط</span>' : '<span class="stf-c r">موقوف</span>'}<span class="stf-c">${ps.length} ${ps.length === 1 ? 'صلاحية' : 'صلاحيات'}</span>${sold ? `<span class="stf-c">${sold} طلب اليوم</span>` : ''}<span class="stf-more">الصلاحيات<i data-lucide="chevron-down"></i></span></summary><div class="stf-perms">${ps.map(p => `<span>${p[1]}</span>`).join('') || '<span>بدون صلاحيات</span>'}</div></details>`}</article>`; };
+    ${own ? `<div class="stf-ft"><span class="stf-c y">كل الصلاحيات</span>${sold ? `<span class="stf-c">${sold} ${sold === 1 || sold > 10 ? 'معاملة' : 'معاملات'} اليوم</span><span class="stf-c">${omr(tx.total)} ${cur()}</span>` : ''}</div>`
+      : `<details class="stf-d"><summary class="stf-ft">${e.active ? '<span class="stf-c g">● نشط</span>' : '<span class="stf-c r">موقوف</span>'}<span class="stf-c">${ps.length} ${ps.length === 1 ? 'صلاحية' : 'صلاحيات'}</span>${sold ? `<span class="stf-c">${sold} ${sold === 1 || sold > 10 ? 'معاملة' : 'معاملات'} اليوم</span><span class="stf-c">${omr(tx.total)} ${cur()}</span>` : ''}<span class="stf-more">الصلاحيات<i data-lucide="chevron-down"></i></span></summary><div class="stf-perms">${ps.map(p => `<span>${p[1]}</span>`).join('') || '<span>بدون صلاحيات</span>'}</div></details>`}<button class="btn block stf-tx" data-act="emp-tx" data-id="${e.id}"><i data-lucide="receipt"></i> معاملات الموظف</button></article>`; };
   return head + `<div class="stf-list">${[...S.employees].sort((x, y) => (y.role === 'owner') - (x.role === 'owner') || (y.active ? 1 : 0) - (x.active ? 1 : 0)).map(card).join('')}</div>`;
 }
 async function createStaffUser(email, pass) {
@@ -2471,7 +2497,7 @@ document.addEventListener('click', e => {
   if (d.pay) { ck.pay = d.pay; checkout(); return; }
   if (d.per) { period = +d.per; return render(); }
   if (d.of) { ordFilter = d.of; return render(); }
-  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now(), ...(d.to === 'delivered' && needPay(o) ? {paid: true, paidAt: Date.now()} : {})}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
+  if (d.st) { const o = S.orders.find(x => x.id === d.st); if (!o) return; (async () => { if (d.to !== 'new' && !(await useGift(o))) return; put('orders', o.id, {status: d.to, ['t_' + d.to]: Date.now(), ...(d.to === 'delivered' && needPay(o) ? {paid: true, paidAt: Date.now(), paidBy: me?.name || '', paidById: me?.id || ''} : {})}, false).then(() => o.source === 'qr' && notifyCust(o.id)); audit('تغيير حالة', 'طلب #' + o.no, STATUS[o.status][0] + ' ← ' + STATUS[d.to][0]); if (d.to === 'delivered') { earnPoints(o); doneToast(o); } })(); return; }
   if (d.pur) return purForm(d.pur);
   if (d.exp) return expForm(d.exp);
   if (d.prod) return prodForm(d.prod);
@@ -2483,13 +2509,13 @@ document.addEventListener('click', e => {
   if (d.avail) { const c = t.closest('.pc'); if (c) { c.classList.toggle('off', !t.checked); const l = c.querySelector('.pc-st'); if (l) l.textContent = t.checked ? 'متاح' : 'مخفي'; } put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
   ({checkout, install, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
-    'emp-del': () => empDel(d.id), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
+    'emp-del': () => empDel(d.id), 'emp-tx': () => empTx(d.id, route() === 'reports' ? rp : null), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
     'gift-activate': async () => { const o = d.oid ? S.orders.find(x => x.id === d.oid) : await giftOrderOf(d.code); if (!o) return toast('طلب الهدية غير موجود');
       { const g = S.gifts.find(x => x.code === o.giftFor) || await fetchGift(o.giftFor); const v = giftShort(g, o.total); if (v) return toast(`ما يمكن التفعيل: سعر الأصناف بالمنيو ${omr(v)} ${cur()}، والمبلغ ${omr(o.total)} بس`); }
       try { const b = F.writeBatch(db); b.update(F.doc(db, 'gifts', o.giftFor), {status: 'active', paid: true, balance: o.total, by: me.name, paidAt: Date.now()}); b.update(F.doc(db, 'orders', o.id), {paid: true, status: 'delivered', t_delivered: Date.now()}); await b.commit(); audit('تفعيل', 'هدية ' + o.giftFor + ' · طلب #' + o.no, omr(o.total)); toast('تفعّلت الهدية، والزبون يقدر يرسلها الحين'); } catch (er) { fail(er); } },
-    'got-pay': () => { const o = S.orders.find(x => x.id === d.id); if (!o || o.paid) return; put('orders', o.id, {paid: true, paidAt: Date.now(), paidBy: me?.name || ''}, false); audit('استلام مبلغ', 'طلب #' + o.no, PAY[o.pay] + ' · ' + omr(o.total)); toast('تم تسجيل الدفع ✓'); },
+    'got-pay': () => { const o = S.orders.find(x => x.id === d.id); if (!o || o.paid) return; put('orders', o.id, {paid: true, paidAt: Date.now(), paidBy: me?.name || '', paidById: me?.id || ''}, false); audit('استلام مبلغ', 'طلب #' + o.no, PAY[o.pay] + ' · ' + omr(o.total)); toast('تم تسجيل الدفع ✓'); },
     view: () => { try { localStorage.setItem(viewKey(), d.v === 'grid' ? 'grid' : 'list'); } catch (e) {} renderMenuKeep(); },
     'edit-order': () => editOrder(d.id),
     otype: () => pickType(), 'my-loc': () => { if (!navigator.geolocation) return toast('الجهاز ما يدعم تحديد الموقع'); toast('جاري تحديد موقعك…'); navigator.geolocation.getCurrentPosition(p => { ck.loc = `${p.coords.latitude.toFixed(6)},${p.coords.longitude.toFixed(6)}`; toast('تم إرفاق موقعك'); checkout(); }, () => toast('ما قدرنا نحدد موقعك، اكتب العنوان'), {enableHighAccuracy: true, timeout: 12000}); },
