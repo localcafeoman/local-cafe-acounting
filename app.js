@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797597369';
+import {DICT} from './i18n-dict.js?v=1797621385';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -383,7 +383,7 @@ let cart = []; let cartMeta = {coupon: null, gift: null}; let posMode = false;
 /* Gift a friend: the customer picks the gift from the normal menu. The order cart is put aside meanwhile and comes back after. */
 let giftShop = null;
 let editing = null; /* the customer's own order being edited: {id, no} */
-let period = 7; let catSel = 'all'; let ordFilter = 'active'; let q = '';
+let period = 1; let catSel = 'all'; let ordFilter = 'active'; let q = '';
 
 /* ---------- art ---------- */
 const LOOKS = {'لاتيه': ['top', '#c8956a'], 'كابتشينو': ['top', '#b47d55'], 'سبانش لاتيه': ['top', '#d2a679'], 'فلات وايت': ['top', '#a8714a'], 'آيس لاتيه': ['glass', '#b88a62', '#f1e6d6'], 'آيس سبانش': ['glass', '#c99a6c', '#f3e7d4'], 'كولد برو': ['glass', '#3a2215', '#6b4430'], 'ماتشا لاتيه': ['glass', '#7fa25a', '#eef3e2'], 'V60': ['v60', '#5a2f17'], 'قهوة عمانية': ['dallah', '#c9a24a'], 'كوكيز لوكال': ['cookie', '#b98a52'], 'تشيز كيك': ['cake', '#f0d9a8']};
@@ -1374,8 +1374,10 @@ function vDashboard() {
   <div class="dgrid"><div class="card pad"><div class="row"><h3 class="sp">${period === 1 ? 'المبيعات حسب الساعة' : 'المبيعات اليومية'}</h3><span class="mute small">${cur()}</span></div><div class="fig" id="chart"></div></div>
   <div class="card pad" style="display:grid;gap:14px;align-content:start"><h3>الأكثر طلباً</h3><div class="bars">${topArr.map(([n, q]) => `<div class="bar"><div class="row"><span class="sp">${esc(n)}</span><b class="num">${q}</b></div><div class="tr"><i style="width:${q / tmax * 100}%"></i></div></div>`).join('') || '<div class="mute">لا توجد مبيعات</div>'}</div></div></div>
   <div class="dgrid" style="margin-top:14px"><div class="card"><div class="pad row"><h3 class="sp">آخر الطلبات</h3><a class="btn sm" href="#orders">كل الطلبات</a></div>${ordersTable(S.orders.slice(-6).reverse())}</div>
-  <div class="card pad" style="display:grid;gap:14px;align-content:start"><h3>طرق الدفع</h3><div class="bars">${Object.entries(pay).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="bar"><div class="row"><span class="sp">${PAY[k]}</span>${money(v)}</div><div class="tr"><i style="width:${v / payTot * 100}%;background:${k === 'online' ? 'var(--green)' : k === 'cash' ? 'var(--gold)' : 'var(--maroon)'}"></i></div></div>`).join('')}</div>
-  <div class="row small mute"><i data-lucide="users"></i> ${S.customers.length} عميل · <i data-lucide="gift"></i> ${S.gifts.filter(g => g.balance > 0).length} هدية فعالة</div></div></div>`;
+  <div style="display:grid;gap:14px;align-content:start"><div class="card pad" style="display:grid;gap:14px;align-content:start"><h3>طرق الدفع</h3><div class="bars">${Object.entries(pay).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="bar"><div class="row"><span class="sp">${PAY[k]}</span>${money(v)}</div><div class="tr"><i style="width:${v / payTot * 100}%;background:${k === 'online' ? 'var(--green)' : k === 'cash' ? 'var(--gold)' : 'var(--maroon)'}"></i></div></div>`).join('')}</div>
+  <div class="row small mute"><i data-lucide="users"></i> ${S.customers.length} عميل · <i data-lucide="gift"></i> ${S.gifts.filter(g => g.balance > 0).length} هدية فعالة</div></div>
+  <div class="card pad" style="display:grid;gap:14px;align-content:start"><div class="row"><h3 class="sp">المبيعات حسب الموظف</h3><a class="btn sm" href="#reports">التفاصيل</a></div><div class="bars">${(() => { const m = txGroups(s.os); const ks = Object.keys(m).sort((a, b) => (a[0] === '~') - (b[0] === '~') || m[b].sales - m[a].sales); const mx = Math.max(...ks.map(k => m[k].sales), 0.001);
+    return ks.map(k => `<div class="bar"><div class="row"><span class="sp">${esc(txName(k))}</span>${money(m[k].sales)}</div><div class="tr"><i style="width:${m[k].sales / mx * 100}%;background:${k[0] === '~' ? '#c09038' : 'var(--green)'}"></i></div></div>`).join('') || '<p class="mute small">لا توجد مبيعات</p>'; })()}</div></div></div></div>`;
 }
 function drawChart() {
   const box = $('#chart'); if (!box) return;
@@ -1588,9 +1590,9 @@ const TX_ON = '~online', TX_NA = '~none';
 function txOwner(o) { if (o.staffId) return [o.staffId, 0]; if (o.paidById) return [o.paidById, 1];
   if (o.paidBy) { const e = S.employees.find(x => x.name === o.paidBy); if (e) return [e.id, 1]; }
   return [o.pay === 'online' ? TX_ON : TX_NA, 0]; }
-function txGroups(os) { const m = {}; os.filter(valid).forEach(o => { const [k, got] = txOwner(o); const x = m[k] ||= {n: 0, cash: 0, card: 0, other: 0, total: 0, list: []};
-    x.n++; x.total += o.total; if (o.pay === 'cash') x.cash += o.total; else if (o.pay === 'card' || o.pay === 'bank') x.card += o.total; else x.other += o.total; x.list.push({o, got}); });
-  Object.values(m).forEach(x => { ['cash', 'card', 'other', 'total'].forEach(k => x[k] = r3(x[k])); x.list.sort((a, b) => b.o.at - a.o.at); }); return m; }
+function txGroups(os) { const m = {}; os.filter(valid).forEach(o => { const [k, got] = txOwner(o); const x = m[k] ||= {n: 0, cash: 0, card: 0, other: 0, total: 0, sales: 0, list: []};
+    x.n++; x.total += o.total; x.sales += amt(o); if (o.pay === 'cash') x.cash += o.total; else if (o.pay === 'card' || o.pay === 'bank') x.card += o.total; else x.other += o.total; x.list.push({o, got}); });
+  Object.values(m).forEach(x => { ['cash', 'card', 'other', 'total', 'sales'].forEach(k => x[k] = r3(x[k])); x.list.sort((a, b) => b.o.at - a.o.at); }); return m; }
 const txName = k => k === TX_ON ? 'أونلاين (الزبون دفع)' : k === TX_NA ? 'غير محدد' : (S.employees.find(e => e.id === k)?.name || 'موظف محذوف');
 const etx = {preset: 'today', from: today(), to: today(), id: ''};
 function empTx(id, from) { if (id) { etx.id = id; Object.assign(etx, from ? {preset: from.preset, from: from.from, to: from.to} : {preset: 'today', from: today(), to: today()}); }
