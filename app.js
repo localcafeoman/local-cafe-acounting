@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797557788';
+import {DICT} from './i18n-dict.js?v=1797560459';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -425,7 +425,7 @@ const optsFor = p => (Array.isArray(p.og) ? p.og : catOpts(p)).filter(k => OPT[k
 const optDef = (p, k) => { const o = OPT[k]; if (o.multi) return []; const vis = optIdx(p, k); return vis.includes(o.def) ? o.def : vis[0]; };
 const defSel = p => { const s = {}; optsFor(p).forEach(k => s[k] = optDef(p, k)); return s; };
 const optP = (k, i) => +OPT[k]?.v[i]?.[1] || 0;
-function priceWith(p, s) { let x = p.price; Object.entries(s).forEach(([k, v]) => { if (!OPT[k]) return; if (Array.isArray(v)) v.forEach(i => x += optP(k, i)); else x += optP(k, v); }); return Math.max(0, x); }
+function priceWith(p, s) { let x = p.price; Object.entries(s).forEach(([k, v]) => { if (!OPT[k] || OPT[k].own !== p.id) return; /* only this item's own option groups */ if (Array.isArray(v)) v.forEach(i => x += optP(k, i)); else x += optP(k, v); }); return Math.max(0, x); }
 function optLabel(s) { const out = []; Object.entries(s).forEach(([k, v]) => { const o = OPT[k]; if (!o) return; if (Array.isArray(v)) v.forEach(i => o.v[i] && out.push(o.v[i][0])); else if (v !== o.def && o.v[v]) out.push(k === 'sugar' ? 'سكر ' + o.v[v][0] : o.v[v][0]); }); return out.join(' · '); }
 
 /* ---------- audio ---------- */
@@ -1484,7 +1484,7 @@ function vOrders() {
 }
 function expected(o) {
   let sub = 0;
-  for (const l of o.items || []) { const p = S.products.find(x => x.id === l.pid); if (!p) return S.products.length ? -1 : null; /* unknown item: flag it */ const sel = defSel(p); Object.assign(sel, l.sel || {}); sub += priceWith(p, sel) * l.qty; }
+  for (const l of o.items || []) { const p = S.products.find(x => x.id === l.pid); if (!p) return S.products.length ? -1 : null; /* unknown item: flag it */ if (!Number.isInteger(+l.qty) || +l.qty < 1 || +l.qty > 99) return -1; /* 0.5 or -2 cups: flag it */ const sel = defSel(p); Object.assign(sel, l.sel || {}); sub += priceWith(p, sel) * l.qty; }
   return sub;
 }
 function orderCard(o) {
@@ -2010,7 +2010,7 @@ function pfApply() {
 }
 function vProducts() {
   const q = pf.q.trim().toLowerCase(), cost = can('cost');
-  const card = p => { const mg = p.price ? Math.round((1 - p.cost / (p.price / (1 + S.settings.vat / 100))) * 100) : 0;
+  const card = p => { const mg = p.price ? Math.round((1 - p.cost / (p.price / (1 + (S.settings.vat ?? 5) / 100))) * 100) : 0;
     return `<div class="pc ${p.active ? '' : 'off'}" data-pq="${esc((p.name + ' ' + (p.nameEn || '')).toLowerCase())}" ${pfMatch(p, q) ? '' : 'hidden'}>
     <div class="pc-img">${p.img ? `<img src="${esc(p.img)}" alt="" decoding="async">` : `<span class="noimg"><i data-lucide="image"></i>بدون صورة</span>`}</div>
     <div class="pc-mid"><b class="pc-nm">${esc(p.name)}</b><div class="pc-pr">${money(p.price)}</div>
@@ -2092,7 +2092,7 @@ function qtyRec(p, v) {
 function prodForm(id) {
   const p = S.products.find(x => x.id === id) || {name: '', cat: S.cats[0]?.id, price: '', cost: '', desc: '', active: true};
   const pid = p.id || uid(10); /* known before saving, so new groups can belong to this item */
-  const cost = can('cost'), mgOf = (pr, c) => +pr > 0 ? Math.round((1 - (+c || 0) / (+pr / (1 + S.settings.vat / 100))) * 100) : null;
+  const cost = can('cost'), mgOf = (pr, c) => +pr > 0 ? Math.round((1 - (+c || 0) / (+pr / (1 + (S.settings.vat ?? 5) / 100))) * 100) : null;
   const mg0 = mgOf(p.price, p.cost);
   sheet(`${sh(id ? 'تعديل الصنف' : 'صنف جديد')}<form id="prf" class="sec pform" novalidate>
   <div class="pf-ph"><div class="pf-img" id="phPrev">${p.img ? `<img src="${esc(p.img)}" alt="">` : `<label for="phIn" class="pf-noimg"><i data-lucide="image-plus"></i>اضغط لإضافة صورة</label>`}</div>

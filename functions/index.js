@@ -44,12 +44,12 @@ const OPT_DEF = {}; /* option groups belong to one item each (own); old shared g
 async function optPrices() {
   const d = (await db.doc('settings/opts').get()).data();
   if (!d || !d.g) return OPT_DEF;
-  const o = {}; for (const [k, g] of Object.entries(d.g)) if (g && g.own) o[k] = {multi: !!g.multi, p: (g.v || []).map(c => +c.p || 0)}; return o;
+  const o = {}; for (const [k, g] of Object.entries(d.g)) if (g && g.own) o[k] = {own: g.own, multi: !!g.multi, p: (g.v || []).map(c => +c.p || 0)}; return o;
 }
 /* The lowest a line may cost: menu price plus the chosen options (a cheaper size lowers it). */
-function linePrice(p, sel, op) {
+function linePrice(p, sel, op, pid) {
   let x = +p.price || 0;
-  for (const [k, v] of Object.entries(sel || {})) { const t = op[k]; if (!t) continue; const pick = t.multi ? [...new Set((Array.isArray(v) ? v : [v]).map(Number))] : [Array.isArray(v) ? v[0] : v]; for (const i of pick) x += +t.p[+i] || 0; }
+  for (const [k, v] of Object.entries(sel || {})) { const t = op[k]; if (!t || (pid && t.own && t.own !== pid)) continue; /* another item's option can't change this price */ const pick = t.multi ? [...new Set((Array.isArray(v) ? v : [v]).map(Number))] : [Array.isArray(v) ? v[0] : v]; for (const i of pick) x += +t.p[+i] || 0; }
   return Math.max(0, x);
 }
 
@@ -71,7 +71,7 @@ async function amountOf(o) {
   let sub = 0; const op = await optPrices();
   for (const i of items) {
     const p = (await db.doc('products/' + i.pid).get()).data();
-    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op) || !okQty(i.qty)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
+    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op, i.pid) || !okQty(i.qty)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
     if (p.soldOut && p.soldOut === new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409});
     /* stock: what staff screens counted since the quantity was set, plus this order, must stay within dq */
     if (p.dq !== undefined && p.dq !== null && p.dq !== '') { const used = p.sold && p.sold.at === p.dqAt ? +p.sold.n || 0 : 0; const want = items.filter(x => x.pid === i.pid).reduce((a, x) => a + (+x.qty || 0), 0); if (used + want > +p.dq) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409}); }
