@@ -1,5 +1,18 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'معاملات الموظفين':'Staff transactions',
+  'معاملات الموظف':'Staff transactions',
+  'معاملات ':'Transactions of ',
+  'معاملة اليوم':'transactions today',
+  'معاملات اليوم':'transactions today',
+  'ما فيه معاملات في هذي الفترة':'No transactions in this period',
+  'أونلاين (الزبون دفع)':'Online (paid by customer)',
+  'غير محدد':'Unassigned',
+  'موظف محذوف':'Deleted employee',
+  'شبكة وتحويل':'Card & transfer',
+  'منها نقدي':'Of which cash',
+  'استلم':'Collected',
+  'رقم الطلب':'Order no.',
   'اكتب كلمة':'Type the word',
   'عشان تأكد':'to confirm',
   'ما يمكن التراجع عنه':'This cannot be undone',
