@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'التفاصيل':'Details',
+  'المبيعات حسب الموظف':'Sales by employee',
   'معاملات الموظفين':'Staff transactions',
   'معاملات الموظف':'Staff transactions',
   'معاملات ':'Transactions of ',
