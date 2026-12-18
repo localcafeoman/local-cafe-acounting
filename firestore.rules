@@ -93,9 +93,13 @@ service cloud.firestore {
         && (!('addr' in d) || (d.addr is string && d.addr.size() <= 200))
         && (!('loc' in d) || (d.loc is string && d.loc.size() <= 60));
     }
+    // Car orders: the expected arrival time (optional, up to 6 h ahead) and «أنا عند الكوفي» (arrived now).
+    function okEtaV(t) { return t is int && t > request.time.toMillis() - 600000 && t < request.time.toMillis() + 21660000; }
+    function okArrV(t) { return t is int && t > request.time.toMillis() - 600000 && t <= request.time.toMillis() + 60000; }
+    function okEta(d) { return (!('eta' in d) || okEtaV(d.eta)) && (!('arrived' in d) || okArrV(d.arrived)); }
     function validOrder(d) {
-      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc'])
-        && okPlace(d)
+      return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc', 'eta', 'arrived'])
+        && okPlace(d) && okEta(d)
         && (!('receipt' in d) || (d.receipt is string && d.receipt.size() < 700000))
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
         && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
@@ -127,8 +131,10 @@ service cloud.firestore {
           && !('giftFor' in resource.data) && resource.data.gift == ''
           // not an online order: once the payment box opened, the amount is fixed
           && resource.data.pay != 'online' && !('payRef' in resource.data)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['items', 'sub', 'disc', 'total', 'vat', 'pay', 'car', 'phone', 'note', 'edited', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc', 'eta', 'arrived'])
           && okPlace(request.resource.data)
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['eta']) || okEtaV(request.resource.data.eta))
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['arrived']) || okArrV(request.resource.data.arrived))
           && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
           && okNum(request.resource.data.sub) && okNum(request.resource.data.disc) && okNum(request.resource.data.total) && okNum(request.resource.data.vat)
           && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank']

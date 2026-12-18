@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797354640';
+import {DICT} from './i18n-dict.js?v=1797557788';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -236,7 +236,9 @@ async function saveNew(ref, o) {
     const x = {...o}; if (inline && x.rcpt) { delete x.rcpt; x.receipt = receipt; }
     tx.set(cRef, {n}); tx.set(ref, strip(x)); if (!inline && x.rcpt) tx.set(F.doc(db, 'receipts', ref.id), {img: receipt, at: Date.now()});
   });
-  try { await run(false); } catch (e) { if (e.code === 'permission-denied' && o.rcpt) await run(true); else throw e; }
+  try { await run(false); } catch (e) {
+    if (e.code === 'permission-denied' && (o.eta || o.arrived)) { delete o.eta; delete o.arrived; return saveNew(ref, o); } /* rules not deployed yet: send the order without the arrival time */
+    if (e.code === 'permission-denied' && o.rcpt) await run(true); else throw e; }
 }
 /* Bank-transfer receipt photos live in receipts/{orderId}, not inside the order, so opening the staff screens
    doesn't download every photo. Old orders still carrying the photo are moved once by the owner's screen. */
@@ -267,7 +269,7 @@ function startStaff() {
     if (fresh.length) { const last = fresh[fresh.length - 1].doc.data(); staffPing(last.giftFor ? 'طلب هدية جديد، فعّله من قسم الهدايا' : `طلب جديد #${last.no}`); }
       const ed = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().edited > Date.now() - 60000 && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (ed.length) { staffPing(`العميل عدّل الطلب #${ed[ed.length - 1].doc.data().no}`); }
       const arr = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().arrived > Date.now() - 120000 && ['new', 'preparing', 'ready'].includes(c.doc.data().status) && !c.doc.metadata.hasPendingWrites && !arrivedSeen[c.doc.id]);
-      arr.forEach(c => { arrivedSeen[c.doc.id] = 1; const o = c.doc.data(); staffPing(`🚗 الزبون وصل: طلب #${o.no}${o.car?.plate ? ' · لوحة ' + o.car.plate : ''}${o.car?.color || o.car?.type ? ' · ' + [o.car.color, o.car.type].filter(Boolean).join(' ') : ''}`); }); }
+      arr.forEach(c => { arrivedSeen[c.doc.id] = 1; const o = c.doc.data(); staffPing(`🚗 الزبون وصل: طلب #${o.no}${o.car?.plate ? ' · لوحة ' + o.car.plate : ''}${o.car?.color || o.car?.type ? ' · ' + [o.car.color, o.car.type].filter(Boolean).join(' ') : ''}`, arriveChime, 'arr', 9000); }); }
     if (firstOrders) { setTimeout(rest, 300); setTimeout(moveReceipts, 8000); } firstOrders = false; soon(); }, e => { console.warn('orders', e.code); if (e.code !== 'permission-denied') retry(); }));
   /* The orders come first; the other sections start right after, so they don't slow down the first screen. */
   let restOn = false; const gen = staffGen; const rest = () => { if (restOn || gen !== staffGen) return; restOn = true; startRest(); };
@@ -435,10 +437,15 @@ function chime() {
   if (!actx || !soundOn) return;
   try { const t = actx.currentTime; [[880, 0], [1175, .18], [1568, .36]].forEach(([f, d]) => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.35, t + d + .02); g.gain.exponentialRampToValueAtTime(.001, t + d + .5); o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + .55); }); } catch (e) {}
 }
+/* «العميل وصل»: a low two-tone beep-beep, twice (like a soft car horn), so staff can tell it from the new-order chime. */
+function arriveChime() {
+  if (!actx || !soundOn) return;
+  try { const t = actx.currentTime; [0, .3, .9, 1.2].forEach(d => [392, 494].forEach(f => { const o = actx.createOscillator(), g = actx.createGain(); o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0, t + d); g.gain.linearRampToValueAtTime(.3, t + d + .02); g.gain.setValueAtTime(.3, t + d + .17); g.gain.exponentialRampToValueAtTime(.001, t + d + .26); o.connect(g).connect(actx.destination); o.start(t + d); o.stop(t + d + .28); })); } catch (e) {}
+}
 function enableSound() { unlockSound(); setTimeout(() => { chime(); render(); }, 150); }
 
 /* ---------- UI helpers ---------- */
-function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+function toast(t, cls = '', ms = 2600) { const d = document.createElement('div'); d.className = 'toast' + (cls ? ' ' + cls : ''); d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms); }
 function sheet(html, onMount) { const L = $('#layer'); const again = !!$('.sheet', L); const y = again ? [$('.sheet', L).scrollTop, $('.scrim', L).scrollTop] : null; L.innerHTML = `<div class="scrim${again ? ' still' : ''}"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`; if (y) { $('.sheet', L).scrollTop = y[0]; $('.scrim', L).scrollTop = y[1]; } const sc = $('.scrim', L); sc.addEventListener('click', e => { if (e.target === sc) closeSheet(); }); icons(); onMount && onMount($('.sheet', L)); }
 function closeSheet() { $('#layer').innerHTML = ''; }
 const sh = (title, x = '') => `<div class="sheet-h"><h2>${title}</h2>${x}<button class="btn icon ghost" data-close aria-label="إغلاق"><i data-lucide="x"></i></button></div>`;
@@ -511,7 +518,7 @@ const staffRoutes = ['ratings', 'dashboard', 'orders', 'pos', 'sales', 'purchase
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 /* Staff alerts (sound + toast) only on staff screens: a staff browser that opens the customer menu or a track page stays quiet. */
 const onCustPage = () => /^(menu|track-|gift-|coupon-)/.test(route());
-function staffPing(msg) { if (onCustPage()) return; chime(); toast(msg); }
+function staffPing(msg, snd = chime, cls = '', ms) { if (onCustPage()) return; snd(); toast(msg, cls, ms); }
 
 function go(h) { if (location.hash.slice(1) === h) render(); else location.hash = h; }
 addEventListener('hashchange', () => { drawer = false; closeSheet(); render(); scrollTo(0, 0); });
@@ -638,7 +645,7 @@ function hoursHTML(st) {
 }
 
 /* ---------- «طلباتي»: the customer's orders, remembered on this phone only (no lookup by phone number) ---------- */
-const myList = () => { try { return JSON.parse(localStorage.getItem('lc.mine') || '[]'); } catch (e) { return []; } };
+const myList = () => { try { return JSON.parse(localStorage.getItem('lc.mine') || '[]').filter(x => x && x.id); } catch (e) { return []; } }; /* older versions also saved bare ids here */
 function myAdd(id, no) { const l = myList(); if (l.some(x => x.id === id)) return; l.unshift({id, no, at: Date.now()}); try { localStorage.setItem('lc.mine', JSON.stringify(l.slice(0, 15))); } catch (e) {} }
 const myCache = {}; let myLoaded = false;
 const myActive = () => myList().filter(x => { const o = S.track[x.id] || myCache[x.id]; return o && ['new', 'preparing', 'ready'].includes(o.status); }).length;
@@ -750,7 +757,7 @@ function itemSheet(pid) {
   });
 }
 
-let ck = {name: '', phone: '', color: 'أبيض', type: '', plate: '', note: '', pay: 'cash', cpay: 'cash', code: '', otype: '', table: '', addr: '', loc: ''};
+let ck = {name: '', phone: '', color: 'أبيض', type: '', plate: '', note: '', eta: '', etaT: '', pay: 'cash', cpay: 'cash', code: '', otype: '', table: '', addr: '', loc: ''};
 try { Object.assign(ck, JSON.parse(localStorage.getItem('lc.ck') || '{}')); ck.cpay = localStorage.getItem('lc.cpay') || 'cash'; ck.otype = localStorage.getItem('lc.otype') || ''; } catch (e) {}
 function totals() {
   const sub = cartSum(); const c = cartMeta.coupon; let disc = 0;
@@ -781,6 +788,7 @@ function checkout() {
    <div class="colors" role="radiogroup" aria-label="لون السيارة">${CAR_COLORS.map(([n, c]) => `<button type="button" class="sw ${ck.color === n ? 'on' : ''}" style="background:${c}" data-color="${n}" title="${n}" aria-label="${n}"></button>`).join('')}</div>
    <div class="grid2"><label class="f"><span>نوع السيارة ${carReq() ? '<b class="req">*</b>' : ''}</span><input class="in" name="type" value="${esc(ck.type)}" placeholder="مثال: لاندكروزر"></label>
    <label class="f"><span>رقم اللوحة ${carReq() || posMode ? '<b class="req">*</b>' : ''}</span><input class="in" name="plate" value="${esc(ck.plate)}" placeholder="12345 أ ب"></label></div>` : ''}
+   ${!posMode && curType() === 'car' ? etaBox() : ''}
    <label class="f">ملاحظة للطلب<input class="in" name="note" value="${esc(ck.note)}" placeholder="بدون سكر، حليب شوفان..."></label>
    ${editing ? '' : `<h3 style="margin-top:6px"><i data-lucide="ticket-percent"></i> كوبون أو كود هدية</h3>
    <div class="row" style="flex-wrap:nowrap"><input class="in" name="code" value="${esc(cartMeta.coupon?.code || cartMeta.gift?.code || '')}" dir="ltr" placeholder="LOCAL10"><button type="button" class="btn" data-act="apply-code">تطبيق</button></div>`}
@@ -792,7 +800,7 @@ function checkout() {
    <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع الآن' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
   </form>`, el => {
     const f = $('#ckf', el);
-    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone ?? ck.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note}); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
+    f.addEventListener('input', () => { const d = Object.fromEntries(new FormData(f)); Object.assign(ck, {name: d.name ?? ck.name, phone: d.phone ?? ck.phone, type: d.type ?? ck.type, plate: d.plate ?? ck.plate, table: d.table ?? ck.table, addr: d.addr ?? ck.addr, note: d.note, etaT: d.etaT ?? ck.etaT}); const eh = $('#etaHint'); if (eh) eh.textContent = etaHint(); try { localStorage.setItem('lc.ck', JSON.stringify({name: ck.name, phone: ck.phone, color: ck.color, type: ck.type, plate: ck.plate, addr: ck.addr})); } catch (e) {} });
     f.addEventListener('submit', e => { e.preventDefault(); placeOrder(); });
     const rc = $('#rcpt', el); if (rc) rc.onchange = () => { const fl = rc.files[0]; if (fl) readReceipt(fl, u => { receipt = u; checkout(); }); };
   });
@@ -803,6 +811,32 @@ async function applyCode() {
   if (c) { cartMeta.coupon = c; toast('تم تطبيق الكوبون'); } else if (g && g.balance > 0) { cartMeta.gift = g; toast(`رصيد الهدية ${omr(g.balance)} ${cur()}`); } else toast('الكود غير صالح');
   checkout();
 }
+
+/* Arrival time (car orders, optional): ck.eta = '' (not given), 0 (already at the café), minutes, or 'at' (a clock time in ck.etaT). */
+const ETA_M = [5, 10, 15, 20, 30]; const ETA_MAX = 6 * 3600e3;
+function etaCalc() {
+  if (ck.eta === '' || ck.eta === 0 || ck.eta == null) return null;
+  if (ck.eta !== 'at') return Date.now() + ck.eta * 60000;
+  const m = /^(\d{1,2}):(\d{2})/.exec(ck.etaT || ''); if (!m) return null;
+  let t = dayStart(omToday()) + (+m[1] * 60 + +m[2]) * 60000; if (t < Date.now() - 600000) t += 86400e3; return t;
+}
+function etaHint() {
+  if (ck.eta === 0) return 'بنبلّغ الموظفين إنك عند الكوفي الحين.';
+  const t = etaCalc(); if (t) return `توصل تقريباً الساعة ${fmtTime(t)}. لما توصل اضغط «وصلت».`;
+  if (ck.eta === 'at') return 'اختر الساعة اللي بتوصل فيها.';
+  if (editing?.eta) return `وقت وصولك الحالي ${fmtTime(editing.eta)}. اختر وقت جديد لو تبي تغيّره.`;
+  return 'لو تعرف متى بتوصل اختر الوقت، عشان نجهّز طلبك على وصولك.';
+}
+function etaBox() {
+  const ch = (v, l, ic) => `<button type="button" class="chip ${ck.eta === v ? 'on' : ''}" data-eta="${v}">${ic ? `<i data-lucide="${ic}"></i>` : ''}${l}</button>`;
+  return `<h3 style="margin-top:6px"><i data-lucide="clock"></i> متى بتوصل؟ <span class="mute small" style="font-weight:500">(اختياري)</span></h3>
+   <div class="etas">${ch(0, 'أنا عند الكوفي')}${ETA_M.map(m => ch(m, m + ' د')).join('')}${ch('at', 'وقت محدد', 'calendar-days')}</div>
+   ${ck.eta === 'at' ? `<label class="f"><span>الساعة كم بتوصل؟</span><input class="in" type="time" name="etaT" value="${esc(ck.etaT)}" dir="ltr"></label>` : ''}
+   <div class="mute small" id="etaHint">${etaHint()}</div>`;
+}
+const etaMin = m => m < 60 ? `${m} د` : `${Math.floor(m / 60)} س${m % 60 ? ` و${m % 60} د` : ''}`;
+const etaLeft = t => { const m = Math.ceil((t - Date.now()) / 60000); return LANG === 'en' ? (m > 0 ? `in about ${m} min` : 'due now') : m > 0 ? `بعد ${etaMin(m)} تقريباً` : 'وقت وصولك الحين'; };
+const etaPill = t => { const m = Math.ceil((t - Date.now()) / 60000); return m > 0 ? `<span class="pill eta"><i data-lucide="clock"></i> يوصل ${fmtTime(t)} · بعد ${etaMin(m)}</span>` : `<span class="pill etalate"><i data-lucide="hourglass"></i> كان المفروض يوصل ${fmtTime(t)}</span>`; };
 
 let placing = false;
 async function placeOrder() {
@@ -818,6 +852,8 @@ async function placeOrder() {
     if (curType() === 'delivery' && !ck.addr.trim()) return bad('addr', 'الرجاء إدخال عنوان التوصيل');
     if (carReq() && !ck.type.trim()) return bad('type', 'الرجاء إدخال نوع السيارة');
     if (carReq() && !ck.plate.trim()) return bad('plate', 'الرجاء إدخال رقم اللوحة');
+    if (curType() === 'car' && ck.eta === 'at' && !etaCalc()) return bad('etaT', 'اختر الساعة اللي بتوصل فيها');
+    if (curType() === 'car' && etaCalc() > Date.now() + ETA_MAX) return bad('etaT', 'اختر وقت خلال ٦ ساعات من الحين');
     if (totals().total > 0 && curPay() === 'bank' && !receipt) { toast('الرجاء إرفاق إيصال التحويل'); $('#ckf .upl')?.scrollIntoView({block: 'center'}); return; }
   }
   const gone = cart.find(l => isOut(S.products.find(x => x.id === l.pid))); if (gone) { toast(`«${gone.name}» ${OUT_TXT} الحين، شيله من السلة`); return; }
@@ -827,15 +863,15 @@ async function placeOrder() {
   const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: (posMode ? posType() : curType()) === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
   o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = false; /* cash, card and bank stay unpaid until staff tap «استلمت المبلغ» or deliver the order */ if (!posMode && pay === 'bank') o.rcpt = true;
   if (posMode) { o.otype = posType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); }
-  if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } }
+  if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } if (o.otype === 'car') { if (ck.eta === 0) o.arrived = Date.now(); else { const t = etaCalc(); if (t) o.eta = Math.round(t); } } }
   placing = true;
   if (editing && !posMode) {
     const id = editing.id;
-    try { const up = {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, otype: o.otype, table: o.table || '', addr: o.addr || '', loc: o.loc || '', edited: Date.now()};
+    try { const up = {items: o.items, sub: o.sub, disc: o.disc, total: o.total, vat: o.vat, pay: o.pay, car: o.car, phone: o.phone, note: o.note, otype: o.otype, table: o.table || '', addr: o.addr || '', loc: o.loc || '', edited: Date.now(), ...(o.eta ? {eta: o.eta} : {}), ...(o.arrived ? {arrived: o.arrived} : {})};
       if (o.pay !== 'bank') await F.updateDoc(F.doc(db, 'orders', id), up);
       else { try { const b = F.writeBatch(db); b.update(F.doc(db, 'orders', id), {...up, rcpt: true, receipt: ''}); b.set(F.doc(db, 'receipts', id), {img: receipt, at: Date.now()}); await b.commit(); }
         catch (er) { if (er.code !== 'permission-denied') throw er; await F.updateDoc(F.doc(db, 'orders', id), {...up, receipt}); } } /* older rules: keep the photo in the order */
-      cart = []; cartMeta = {coupon: null, gift: null}; editing = null; ck.note = ''; receipt = ''; closeSheet(); toast('تم تعديل طلبك'); go('track-' + id);
+      cart = []; cartMeta = {coupon: null, gift: null}; editing = null; ck.note = ''; ck.eta = ''; ck.etaT = ''; receipt = ''; closeSheet(); toast('تم تعديل طلبك'); go('track-' + id);
     } catch (e) { if (e.code === 'permission-denied') { toast('بدأ تحضير طلبك، ما يمكن تعديله الحين'); cart = []; cartMeta = {coupon: null, gift: null}; editing = null; closeSheet(); go('track-' + id); } else fail(e); } finally { placing = false; }
     return;
   }
@@ -846,8 +882,7 @@ async function placeOrder() {
     if (coupon) F.updateDoc(F.doc(db, 'coupons', coupon.code), {used: F.increment(1)}).catch(() => {});
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
     if (posMode) ck.table = '';
-    cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; receipt = ''; closeSheet();
-    try { const mine = JSON.parse(localStorage.getItem('lc.mine') || '[]'); mine.push(ref.id); localStorage.setItem('lc.mine', JSON.stringify(mine.slice(-10))); } catch (e) {}
+    cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; ck.eta = ''; ck.etaT = ''; receipt = ''; closeSheet();
     if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { myAdd(ref.id, o.no); go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
   } catch (e) { fail(e); } finally { placing = false; }
 }
@@ -931,6 +966,7 @@ function renderTrack(id) {
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
   ${o.status === 'delivered' && !o.giftFor ? rateBox(o) : ''}
   ${o.status === 'new' && o.source === 'qr' && !o.giftFor ? `<button class="btn block" data-act="cancel-mine" data-id="${o.id}" style="color:#b3121f"><i data-lucide="x"></i> إلغاء الطلب</button>` : ''}
+  ${trackLive(o) && otypeOf(o) === 'car' && !o.arrived && o.eta ? `<div class="card pad etabox"><i data-lucide="clock"></i><div class="sp"><b>وقت وصولك المتوقع ${fmtTime(o.eta)}</b><div class="small" data-eta-t="${o.eta}">${etaLeft(o.eta)}</div></div></div>` : ''}
   ${trackLive(o) && otypeOf(o) === 'car' ? (o.arrived ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="car"></i> بلّغنا الموظفين إنك وصلت، جايينك</div>` : `<button class="btn acc block" style="min-height:56px;font-size:17px" data-act="arrived" data-id="${o.id}"><i data-lucide="map-pin"></i> وصلت</button><p class="mute small" style="text-align:center;margin:-4px 0 0">اضغطه إذا طلبت وأنت في الطريق ووصلت الحين</p>`) : ''}
   ${trackLive(o) ? pushBox(o) : ''}
   <a class="btn block" href="#menu"><i data-lucide="coffee"></i> طلب جديد</a></div></div>`;
@@ -1016,7 +1052,7 @@ async function editOrder(id) {
   const o = S.track[id]; if (!o || !canEdit(o)) return toast('بدأ تحضير طلبك، ما يمكن تعديله الحين');
   cart = []; o.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); const sel = i.sel || {};
     if (p) addLine(p, Object.keys(sel).length ? sel : defSel(p), i.qty); else cart.push({key: i.pid + '|' + JSON.stringify(sel), pid: i.pid, name: i.name, opts: i.opts || '', sel, price: i.price, cost: i.cost || 0, qty: i.qty}); });
-  cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no};
+  cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no, eta: o.arrived ? 0 : o.eta || 0}; ck.eta = ''; ck.etaT = '';
   Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || (o.rcpt ? await receiptOf(o) : ''); ck.otype = otypeOf(o); ck.table = o.table || ''; ck.addr = o.addr || ck.addr; ck.loc = o.loc || '';
   go('menu'); toast('أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»');
 }
@@ -1461,7 +1497,7 @@ function orderCard(o) {
   const gban = o.giftFor ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>بيع بطاقة هدية</b><small>${o.paid ? 'تم الدفع والتفعيل' : o.pay === 'bank' ? 'تأكد من إيصال التحويل ثم فعّل الهدية. ما يحتاج تحضير' : o.pay === 'online' ? 'دفع أونلاين: تأكد من الدفع ثم فعّل الهدية' : 'استلم المبلغ وفعّل الهدية. ما يحتاج تحضير'}</small></span></div>`
     : o.gift ? `<div class="giftban"><i data-lucide="gift"></i><span class="sp"><b>طلب هدية · مدفوع ✓</b><small>مدفوع من بطاقة الهدية ${esc(o.gift)}${o.giftUse ? ` (${omr(o.giftUse)} ${cur()})` : ''}. حضّره عادي، وما تستلم من الزبون${o.total > 0 ? ` إلا ${omr(o.total)} ${cur()}` : ' شي'}</small></span></div>` : '';
   const late = isLate(o);
-  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}${late ? ' late' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}${o.arrived && ['new', 'preparing', 'ready'].includes(o.status) ? `<span class="pill arrived"><i data-lucide="map-pin"></i> وصل ${fmtTime(o.arrived)}</span>` : ''}<span class="sp"></span>${late ? `<span class="pill late"><i data-lucide="clock"></i> متأخر ${Math.floor((Date.now() - o.at) / 60000)} د</span>` : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
+  return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}${late ? ' late' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}${o.arrived && ['new', 'preparing', 'ready'].includes(o.status) ? `<span class="pill arrived"><i data-lucide="map-pin"></i> وصل ${fmtTime(o.arrived)}</span>` : ''}${!o.arrived && o.eta && otypeOf(o) === 'car' && ['new', 'preparing', 'ready'].includes(o.status) ? etaPill(o.eta) : ''}<span class="sp"></span>${late ? `<span class="pill late"><i data-lucide="clock"></i> متأخر ${Math.floor((Date.now() - o.at) / 60000)} د</span>` : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
   ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
   ${gban}${o.payIssue && !o.paid ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> ${esc(o.payIssue)}</div>` : ''}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
@@ -2414,7 +2450,7 @@ function afterStaff(r) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-sub],[data-stp],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail],[data-pcat]');
+  const t = e.target.closest('[data-star],[data-land],[data-act],[data-add],[data-sub],[data-stp],[data-line],[data-open],[data-scroll],[data-cat],[data-close],[data-st],[data-copy],[data-color],[data-pay],[data-cpay],[data-ot2],[data-pt],[data-per],[data-of],[data-pur],[data-prod],[data-cpn],[data-cpn-share],[data-emp],[data-gift-share],[data-avail],[data-pcat],[data-eta]');
   if (!t) return; const d = t.dataset;
   if ('close' in d) return closeSheet();
   if (d.land) return landPick(d.land);
@@ -2429,6 +2465,7 @@ document.addEventListener('click', e => {
   if (d.copy) return copy(d.copy);
   if (d.color) { ck.color = d.color; document.querySelectorAll('.sw').forEach(s => s.classList.toggle('on', s === t)); return; }
   if (d.pt) { ck.ptype = d.pt; checkout(); return; }
+  if ('eta' in d) { const v = d.eta === 'at' ? 'at' : +d.eta; ck.eta = ck.eta === v ? '' : v; checkout(); if (ck.eta === 'at') setTimeout(() => $('#ckf [name=etaT]')?.focus(), 50); return; }
   if (d.ot2) { ck.otype = d.ot2; try { localStorage.setItem('lc.otype', d.ot2); } catch (e) {} checkout(); return; }
   if (d.cpay) { ck.cpay = d.cpay; try { localStorage.setItem('lc.cpay', d.cpay); } catch (e) {} document.querySelectorAll('#cpaySeg button').forEach(b => b.classList.toggle('on', b === t)); checkout(); return; }
   if (d.pay) { ck.pay = d.pay; checkout(); return; }
@@ -2478,7 +2515,7 @@ document.addEventListener('click', e => {
 });
 function renderMenuKeep() { const y = scrollY; renderMenu(); scrollTo(0, y); }
 
-setInterval(() => { const r = route(); if (me && r === 'orders' && !$('#layer').innerHTML) render(); }, 30000);
+setInterval(() => { const r = route(); if (me && r === 'orders' && !$('#layer').innerHTML) render(); document.querySelectorAll('[data-eta-t]').forEach(el => { const s = etaLeft(+el.dataset.etaT); if (el.textContent !== s) el.textContent = s; }); }, 30000);
 
 applyLang();
 render();
