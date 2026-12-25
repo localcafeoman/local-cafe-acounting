@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1797621385';
+import {DICT} from './i18n-dict.js?v=1798239730';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -184,7 +184,7 @@ const keepImgs = (a, fn) => { const old = {}; a.querySelectorAll('img[src]').for
 const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; keepImgs(a, () => { a.innerHTML = h; }); }};
 let rt = 0; const soon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (a && a.matches('#app input, #app textarea, #app select')) return; render(); }, 60); };
 let retryT = 0; const retry = () => { clearTimeout(retryT); retryT = setTimeout(() => { if (me) startStaff(); }, 2500); };
-const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
+const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); if (key === 'employees') syncNoPts(); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
 
 /* public data: settings, menu. The last copy is kept on the phone so the menu opens instantly next time. */
 const MENU_KEY = 'lc.menu.v1';
@@ -306,7 +306,7 @@ F.onAuthStateChanged(auth, user => {
     const x = d.data();
     if (!x || !x.active) { if (!d.metadata.fromCache || x) localStorage.removeItem('lc.me'); if (me && staffRoutes.includes(route())) location.hash = ''; me = null; stopStaff(); ready.auth = true; if (x && !x.active) { toast('هذا الحساب موقوف'); F.signOut(auth); } else if (!x && ready.setup && !d.metadata.fromCache) { toast('هذا الحساب ما له صلاحية دخول'); F.signOut(auth); } soon(); return; }
     me = {...x, id: user.uid, email: user.email};
-    try { localStorage.setItem('lc.me', JSON.stringify({id: user.uid, role: x.role, perms: x.perms || [], active: true, name: x.name || ''})); } catch (e) {}
+    try { localStorage.setItem('lc.me', JSON.stringify({id: user.uid, role: x.role, perms: x.perms || [], active: true, name: x.name || '', noPts: x.noPts || []})); } catch (e) {}
     if (prev !== me.perms.join()) startStaff();
     ready.auth = true; if (!route()) go(firstPage()); else soon();
   }, () => { ready.auth = true; soon(); });
@@ -962,7 +962,7 @@ function renderTrack(id) {
   <div class="card pad steps">${st.map((s, k) => `<div class="step ${k < i || o.status === 'delivered' ? 'done' : k === i ? 'now' : ''}"><span class="dot"><i data-lucide="${s[2]}"></i></span><div><b>${s[0]}</b><div class="mute small">${k === 0 ? fmtTime(o.at) : ''}</div></div></div>`).join('')}</div>
   ${otypeOf(o) === 'table' ? `<div class="card pad car"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="card pad car"><i data-lucide="bike"></i><div class="sp"><b>توصيل إلى</b><div class="small">${esc(o.addr || '')}</div></div></div>` : o.car?.type || o.car?.plate ? `<div class="card pad car"><span class="cdot" style="background:${(CAR_COLORS.find(c => c[0] === o.car.color) || [, '#ccc'])[1]}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b>${o.car.plate ? ` <span class="plate">${esc(o.car.plate)}</span>` : ''}</div><i data-lucide="car"></i></div>` : ''}
   <div class="card pad"><ul style="margin:0;padding:0;list-style:none;display:grid;gap:6px">${o.items.map(l => `<li class="row"><b>${l.qty}×</b><span class="sp">${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span>${money(l.qty * l.price)}</li>`).join('')}</ul><div class="tot" style="margin-top:12px"><div class="g" style="border:0;margin:0;padding:0"><span>${o.paid || o.pay === 'bank' ? 'المدفوع' : o.pay === 'online' ? 'المطلوب' : 'المطلوب عند الاستلام'}</span>${money(o.total)}</div></div></div>
-  ${o.pts ? `<div class="pill ok" style="margin:auto"><i data-lucide="star"></i> كسبت ${o.pts} نقطة ولاء</div>` : LP.on && o.status !== 'cancelled' && !o.giftFor && Math.floor((o.total + (o.giftUse || 0)) * LP.rate) > 0 ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="star"></i> تجمع ${Math.floor((o.total + (o.giftUse || 0)) * LP.rate)} نقطة ولاء أول ما تستلم طلبك</div>` : ''}
+  ${o.pts ? `<div class="pill ok" style="margin:auto"><i data-lucide="star"></i> كسبت ${o.pts} نقطة ولاء</div>` : LP.on && !o.ptsDone && o.status !== 'cancelled' && !o.giftFor && Math.floor((o.total + (o.giftUse || 0)) * LP.rate) > 0 ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="star"></i> تجمع ${Math.floor((o.total + (o.giftUse || 0)) * LP.rate)} نقطة ولاء أول ما تستلم طلبك</div>` : ''}
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
   ${o.status === 'delivered' && !o.giftFor ? rateBox(o) : ''}
   ${o.status === 'new' && o.source === 'qr' && !o.giftFor ? `<button class="btn block" data-act="cancel-mine" data-id="${o.id}" style="color:#b3121f"><i data-lucide="x"></i> إلغاء الطلب</button>` : ''}
@@ -1948,11 +1948,22 @@ async function ptsFix(o, newAmt, why) {
       tx.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: diff, kind: 'manual', note: `${why} رقم ${o.no}`, by: me?.name || ''}); });
   } catch (e) { console.warn('points', e.code); toast('ما قدرت أعدّل نقاط الزبون، عدّلها من نقاط الولاء'); }
 }
+/* Staff phone numbers earn no points. Only the owner may read every staff record, so the owner's screen copies the
+   numbers of active staff onto each staff record (noPts), and each person reads the list from their own. */
+const isStaffPhone = k => (me?.noPts || []).includes(k) || S.employees.some(e => e.active && phoneIntl(e.phone) === k);
+function syncNoPts() {
+  if (me?.role !== 'owner') return;
+  const list = [...new Set(S.employees.filter(e => e.active).map(e => phoneIntl(e.phone)).filter(k => k.length >= 11))].sort(); const key = list.join();
+  S.employees.filter(e => (e.noPts || []).join() !== key).forEach(e => F.updateDoc(F.doc(db, 'staff', e.id), {noPts: list}).catch(er => console.warn('noPts', er.code)));
+}
+/* One award per order: the history line's id comes from the order, and the rules let a line be created but never
+   rewritten, so a second press (or a second device) is refused as a whole and adds nothing. */
 async function earnPoints(o) {
   const k = phoneIntl(o.phone); if (!LP.on || o.giftFor || o.ptsDone || k.length < 11 || o.status === 'cancelled') return;
+  if (isStaffPhone(k)) { F.updateDoc(F.doc(db, 'orders', o.id), {ptsDone: true, pts: 0}).catch(e => console.warn('points', e.code)); return; }
   const n = Math.floor(amt(o) * LP.rate); if (n <= 0) return;
   try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {...(o.name ? {name: o.name} : {}), phone: o.phone, points: F.increment(n), earned: F.increment(n), last: Date.now()}, {merge: true});
-    b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', uid(12)), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
+    b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', 'earn-' + o.id), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
 }
 function vLoyalty() {
   const cs = S.customers.filter(c => (c.points || 0) > 0 || (!c.hidden && c.earned)).sort((a, b) => (b.points || 0) - (a.points || 0));
@@ -2323,7 +2334,7 @@ function empDel(id) {
 function empForm(id) {
   if (!isOwner()) return toast('إضافة الموظفين وتعديل صلاحياتهم للمالك فقط');
   const e = S.employees.find(x => x.id === id) || {name: '', role: 'cashier', email: '', phone: '', active: true, perms: ROLE_PERMS.cashier};
-  sheet(`${sh(id ? 'تعديل موظف' : 'موظف جديد')}<form id="ef" class="sec" novalidate><div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(e.name)}" required></label><label class="f">الجوال<input class="in" name="phone" dir="ltr" value="${esc(e.phone)}"></label></div>
+  sheet(`${sh(id ? 'تعديل موظف' : 'موظف جديد')}<form id="ef" class="sec" novalidate><div class="grid2"><label class="f">الاسم<input class="in" name="name" value="${esc(e.name)}" required></label><label class="f">الجوال<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(e.phone)}"></label></div><p class="small mute" style="margin:0">رقم جوال الموظف ما يكسب نقاط ولاء.</p>
   <div class="grid2"><label class="f">الإيميل (للدخول)<input class="in" name="email" type="email" dir="ltr" value="${esc(e.email)}" ${id ? 'readonly' : ''}></label>${id ? `<div class="f" style="align-self:end"><button type="button" class="btn block" id="resetPw"><i data-lucide="key-round"></i> إرسال رابط تغيير كلمة المرور</button></div>` : '<label class="f">كلمة المرور (6 أحرف أو أكثر)<input class="in" name="pass" type="text" dir="ltr" autocomplete="off"></label>'}</div>
   <label class="f">الدور<select class="in" name="role" id="roleSel">${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === e.role ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
   <h3>الصلاحيات</h3><div class="perm" id="perms">${ALLP.map(([k, n]) => `<label class="chk"><input type="checkbox" name="p_${k}" ${e.perms.includes(k) ? 'checked' : ''}> ${n}</label>`).join('')}</div>
@@ -2332,6 +2343,7 @@ function empForm(id) {
     const rp = $('#resetPw', el); if (rp) rp.onclick = () => F.sendPasswordResetEmail(auth, e.email).then(() => toast('أرسلنا الرابط على إيميل الموظف')).catch(fail);
     $('#ef', el).onsubmit = async ev => { ev.preventDefault(); const d = Object.fromEntries(new FormData(ev.target)); const btn = $('#ef button.pri', el);
       if (!d.name.trim()) return toast('اكتب الاسم');
+      if (d.phone.trim() && phoneIntl(d.phone).length < 11) return toast('رقم الجوال غير صحيح، اكتبه بالأرقام الإنجليزية');
       const perms = ALLP.map(p => p[0]).filter(k => d['p_' + k]);
       if (e.id === me.id && (!perms.includes('staff') || !d.active)) return toast('لا تقدر تشيل صلاحية الموظفين عن نفسك أو توقف حسابك');
       const rec = {name: d.name.trim(), phone: d.phone.trim(), role: d.role, perms, active: !!d.active};

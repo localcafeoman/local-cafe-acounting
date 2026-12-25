@@ -1,5 +1,7 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'رقم جوال الموظف ما يكسب نقاط ولاء.': "The employee's mobile number earns no loyalty points.",
+  'رقم الجوال غير صحيح، اكتبه بالأرقام الإنجليزية': 'Invalid mobile number. Type it with English digits.',
   'التفاصيل':'Details',
   'المبيعات حسب الموظف':'Sales by employee',
   'معاملات الموظفين':'Staff transactions',
