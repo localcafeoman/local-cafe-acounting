@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798319323';
+import {DICT} from './i18n-dict.js?v=1798320600';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -203,6 +203,11 @@ let LP = {...LP_DEF}, lpReady = false, liveLP = false;
 const setLP = x => { LP = {...LP_DEF, ...x}; lpReady = true; try { localStorage.setItem('lc.lp', JSON.stringify(LP)); } catch (e) {} soon(); };
 try { const x = JSON.parse(localStorage.getItem('lc.lp') || 'null'); if (x) { LP = {...LP_DEF, ...x}; lpReady = true; } } catch (e) {}
 F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { if (d.metadata.fromCache && !d.exists()) return; liveLP = true; setLP(d.data() || {}); }, () => {});
+/* The switch beside the menu QR (settings/qr {off, why, at, by}): while off, customers browse the menu and read the reason, but can't order. */
+let liveQr = false;
+const setQr = x => { S.qr = x || {}; try { localStorage.setItem('lc.qr', JSON.stringify({off: S.qr.off === true, why: S.qr.why || ''})); } catch (e) {} soon(); };
+S.qr = {}; try { S.qr = JSON.parse(localStorage.getItem('lc.qr') || '{}') || {}; } catch (e) {}
+F.onSnapshot(F.doc(db, 'settings', 'qr'), d => { if (d.metadata.fromCache && !d.exists()) return; liveQr = true; setQr(d.data()); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'opts'), d => { if (d.metadata.fromCache && !d.exists()) return; const x = d.data(); if (x) { optIn(x); try { localStorage.setItem('lc.opts', JSON.stringify(x)); } catch (e) {} } else { OPT = OPT_DEF; OPT_ORD = Object.keys(OPT_DEF); localStorage.removeItem('lc.opts'); } trRe = null; soon(); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; TZ = S.settings.tz || 'Asia/Muscat'; applyTheme(); saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
@@ -212,7 +217,8 @@ const restVal = v => { if (!v) return null; if ('stringValue' in v) return v.str
 const restObj = f => { const o = {}; for (const k in (f || {})) o[k] = restVal(f[k]); return o; };
 const restDoc = d => ({...restObj(d.fields), id: d.name.split('/').pop()});
 const byOrd = (a, b) => (a.ord ?? 0) - (b.ord ?? 0);
-if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m, b, l]) => {
+if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m, b, l, k]) => {
+  if (!liveQr && k && k.fields) setQr(restObj(k.fields));
   if (!liveLP && l && l.fields) setLP(restObj(l.fields));
   if (!liveBrand && b && b.fields) { S.brand = restObj(b.fields); saveBrand(); soon(); }
   if (liveMenu) return;
@@ -383,7 +389,8 @@ function mkOrder({items, cust, car, pay, source, at = Date.now(), no, coupon = n
     name: name ?? cust?.name ?? '', phone: phone ?? cust?.phone ?? '', car: car || {}, note};
 }
 
-const can = p => !!(me && (me.role === 'owner' || (me.perms || []).includes(p)));
+/* 'qr' (stop and restart ordering from the menu QR) goes by role: the owner and managers, nobody else. The rules check the same. */
+const can = p => !!(me && (me.role === 'owner' || (p === 'qr' ? me.role === 'manager' : (me.perms || []).includes(p))));
 let cart = []; let cartMeta = {coupon: null, gift: null}; let posMode = false;
 /* Gift a friend: the customer picks the gift from the normal menu. The order cart is put aside meanwhile and comes back after. */
 let giftShop = null;
@@ -519,7 +526,7 @@ function install() {
 }
 
 /* ---------- routing ---------- */
-const staffRoutes = ['ratings', 'dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'expenses', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'audit', 'settings', 'more'];
+const staffRoutes = ['ratings', 'dashboard', 'orders', 'pos', 'sales', 'purchases', 'porders', 'finance', 'expenses', 'reports', 'customers', 'loyalty', 'products', 'coupons', 'gifts', 'staff', 'audit', 'settings', 'qr', 'more'];
 function route() { return decodeURIComponent(location.hash.slice(1)); }
 /* Staff alerts (sound + toast) only on staff screens: a staff browser that opens the customer menu or a track page stays quiet. */
 const onCustPage = () => /^(menu|track-|gift-|coupon-)/.test(route());
@@ -595,7 +602,7 @@ function addLine(p, sel, qty = 1) {
   bump = true;
 }
 function addToCart(pid) { const p = S.products.find(x => x.id === pid); if (p) addLine(p, giftShop ? {} : defSel(p)); }
-function startGiftShop() { if (posMode) return; if (!giftShop) { giftShop = {cart, meta: cartMeta}; cart = []; cartMeta = {coupon: null, gift: null}; } otAsked = true; closeSheet(); if (route() !== 'menu') go('menu'); else render(); scrollTo(0, 0); }
+function startGiftShop() { if (posMode) return; if (qrStop()) return toast(closedMsg()); if (!giftShop) { giftShop = {cart, meta: cartMeta}; cart = []; cartMeta = {coupon: null, gift: null}; } otAsked = true; closeSheet(); if (route() !== 'menu') go('menu'); else render(); scrollTo(0, 0); }
 function endGiftShop() { if (!giftShop) return; cart = giftShop.cart; cartMeta = giftShop.meta; giftShop = null; }
 function changeLine(key, d) { const l = cart.find(x => x.key === key); if (l && d > 0 && !giftShop) { const p = S.products.find(x => x.id === l.pid); if (pidQty(l.pid) + d > leftOf(p)) { toast(`باقي ${leftOf(p)} بس من ${l.name}`); return; } } if (l) l.qty += d; cart = cart.filter(x => x.qty > 0); }
 const pidQty = pid => cart.filter(x => x.pid === pid).reduce((a, x) => a + x.qty, 0);
@@ -711,7 +718,17 @@ async function myPoints() {
 }
 
 /* Outside opening hours, customers can browse the menu but can't send a new order. */
-function closedMsg() { const H = S.settings.hours; if (posMode || editing || !hoursSet(H)) return ''; const s = openState(H); if (s.open) return ''; return s.at !== undefined ? `مغلقين الحين، نفتح ${s.day ? s.day + ' ' : ''}الساعة ${t12(s.at)}` : 'مغلقين الحين'; }
+/* Ordering stopped by the owner or a manager (the switch beside the QR). An order already sent can still be edited, and the cashier keeps working. */
+const qrStop = () => !posMode && !editing && S.qr.off === true;
+const stopBox = () => qrStop() ? `<div class="stopbox" role="status"><i data-lucide="alert-triangle"></i><div><b>الطلب موقوف الحين</b><p data-notr dir="auto">${esc(S.qr.why)}</p></div></div>` : '';
+/* An order refused by the server: if ordering was stopped a moment ago and this phone hadn't heard yet, show the reason. */
+async function stoppedNow(e) {
+  if (e.code !== 'permission-denied' || posMode) return false;
+  try { const d = await F.getDoc(F.doc(db, 'settings', 'qr')); setQr(d.data()); } catch (er) {}
+  if (!qrStop()) return false;
+  closeSheet(); render(); scrollTo(0, 0); toast('الطلب موقوف الحين'); return true;
+}
+function closedMsg() { if (qrStop()) return 'الطلب موقوف الحين'; const H = S.settings.hours; if (posMode || editing || !hoursSet(H)) return ''; const s = openState(H); if (s.open) return ''; return s.at !== undefined ? `مغلقين الحين، نفتح ${s.day ? s.day + ' ' : ''}الساعة ${t12(s.at)}` : 'مغلقين الحين'; }
 
 function renderLanding() {
   const st = S.settings; const b = S.brand || {};
@@ -731,7 +748,8 @@ function renderLanding() {
    ${hoursHTML(st)}
   </header>
   <main class="lbody">
-   ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
+   ${stopBox()}
+   ${(qrStop() ? [['browse', '☕', 'تصفّح المنيو']] : [...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']]).map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
    ${!me && lpReady && LP.on && ptsLive() ? '<button type="button" class="lbtn" data-act="my-points"><span class="lic" aria-hidden="true">⭐</span><b>نقاطي</b><i data-lucide="chevron-left"></i></button>' : ''}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
@@ -739,7 +757,7 @@ function renderLanding() {
 }
 function landPick(k) {
   otAsked = true;
-  if (k !== 'gift') { ck.otype = k; try { localStorage.setItem('lc.otype', k); } catch (e) {} }
+  if (k !== 'gift' && k !== 'browse') { ck.otype = k; try { localStorage.setItem('lc.otype', k); } catch (e) {} }
   render(); scrollTo(0, 0);
   if (k === 'gift') setTimeout(startGiftShop, 60);
 }
@@ -749,23 +767,25 @@ const viewKey = () => posMode ? 'lc.view.pos' : 'lc.view.menu';
 const menuView = () => { try { return localStorage.getItem(viewKey()) === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } };
 function renderMenu(bannerText) {
   document.title = S.settings.name || 'Local Cafe';
-  if (!posMode && !editing && !otAsked && oTypes().length > 1 && !$('#layer .sheet')) { otAsked = true; setTimeout(() => pickType(), 400); }
+  if (qrStop()) endGiftShop();
+  if (!posMode && !editing && !qrStop() && !otAsked && oTypes().length > 1 && !$('#layer .sheet')) { otAsked = true; setTimeout(() => pickType(), 400); }
   const cats = S.cats.filter(c => S.products.some(p => p.cat === c.id && p.active));
   const [gi, gt] = greeting(); const best = bestSellers();
   const n = cartCount();
   APP.html = `<div class="cust">
   <header class="hero"><div class="top">${posMode ? `<a class="btn sm" href="#orders"><i data-lucide="arrow-right"></i> رجوع</a><span class="pill m">طلب من الكاشير</span>` : me ? '<button class="btn sm" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}<span class="sp"></span>
-   ${!posMode && !giftShop ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
+   ${!posMode && !giftShop && !qrStop() ? '<button class="btn sm" data-act="gift-buy"><i data-lucide="gift"></i> أهدِ صديق</button>' : ''}
    ${langBtn()}
 </div>
    <div class="hero-in"><div class="hero-txt"><span class="greet"><i data-lucide="${gi}"></i>${gt}</span><img class="hero-logo" src="${LOGO()}" alt=""${posMode ? '' : ' data-act="home" style="cursor:pointer"'}><p>${esc(S.settings.tagline)}</p>
-    <div class="feats">${posMode || giftShop ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
+    <div class="feats">${posMode || giftShop || qrStop() ? '' : curType() ? `<button type="button" class="otchip" data-act="otype"><i data-lucide="${OTYPE[curType()][1]}"></i>${OTYPE[curType()][0]}${oTypes().length > 1 ? '<i data-lucide="chevron-down"></i>' : ''}</button>` : ''}<span><i data-lucide="clock"></i>جاهز بدقائق</span></div></div></div></header>
+  ${qrStop() ? `<div class="banner">${stopBox()}</div>` : ''}
   ${giftShop ? `<div class="banner gbanner"><div class="card"><i data-lucide="gift"></i><span>تختار هدية لصديقك 🎁 أضف اللي تبي تهديه، وبعدها اضغط «التالي»</span><button class="btn sm" data-act="gift-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء</button></div></div>` : ''}
   ${editing && !posMode ? `<div class="banner"><div class="card"><i data-lucide="pencil"></i><span>تعدّل طلبك رقم ${editing.no}. أضف أو شيل الأصناف ثم احفظ</span><button class="btn sm" data-act="edit-cancel" style="color:var(--ink);background:#fff;flex:none">إلغاء التعديل</button></div></div>` : ''}
   ${bannerText || cartMeta.coupon ? `<div class="banner"><div class="card"><i data-lucide="ticket-percent"></i><span>${bannerText || `كوبون ${esc(cartMeta.coupon.code)} مفعّل على طلبك`}</span></div></div>` : ''}
   <nav class="cats"><div class="cats-in"><span class="vseg" role="group" aria-label="طريقة العرض"><button type="button" class="${menuView() === 'list' ? 'on' : ''}" data-act="view" data-v="list" aria-label="عرض قائمة" title="قائمة"><i data-lucide="list"></i></button><button type="button" class="${menuView() === 'grid' ? 'on' : ''}" data-act="view" data-v="grid" aria-label="عرض شبكي" title="شبكة"><i data-lucide="grid"></i></button></span>${cats.map(c => `<button class="chip ${catSel === c.id ? 'on' : ''}" data-cat="${esc(c.id)}"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i>${esc(c.name)}</button>`).join('')}</div></nav>
   <main class="menu-wrap ${menuView() === 'grid' ? 'gv' : ''}">
-   ${!posMode && !giftShop ? `<button class="giftpromo" data-act="gift-buy"><span class="gp-ic"><i data-lucide="gift"></i></span><span class="sp"><b>أهدِ صديقك قهوة</b><small>يوصله رابط هدية على الواتساب ويطلب فيه اللي يبي</small></span><i data-lucide="chevron-left"></i></button>` : ''}
+   ${!posMode && !giftShop && !qrStop() ? `<button class="giftpromo" data-act="gift-buy"><span class="gp-ic"><i data-lucide="gift"></i></span><span class="sp"><b>أهدِ صديقك قهوة</b><small>يوصله رابط هدية على الواتساب ويطلب فيه اللي يبي</small></span><i data-lucide="chevron-left"></i></button>` : ''}
    ${best.length ? `<section class="best"><div class="sec-h"><h2>الأكثر طلباً</h2><span class="sp"></span><button class="btn sm icon" data-scroll="1" aria-label="السابق"><i data-lucide="chevron-right"></i></button><button class="btn sm icon" data-scroll="-1" aria-label="التالي"><i data-lucide="chevron-left"></i></button></div>
    <div class="rail" id="rail">${best.map((p, i) => `<article class="bcard ${isOut(p) ? 'item out' : ''}" data-open="${p.id}" style="--t:${tintOf(p)}"><span class="rank">${i + 1}</span><div class="bart">${artSVG(p, true)}</div><h3>${esc(p.name)}</h3><div class="row"><span class="price">${isOut(p) ? '<span class="pill m">غير متوفر</span>' : money(p.price)}</span><span class="sp"></span>${isOut(p) ? '' : plusBtn(p)}</div></article>`).join('')}</div></section>` : ''}
    ${cats.map(c => { const ps = S.products.filter(p => p.cat === c.id && p.active); return `<section class="msec" id="sec-${esc(c.id)}" data-sec="${esc(c.id)}"><div class="sec-h"><span class="sec-ic"><i data-lucide="${CAT_ICON[c.id] || 'coffee'}"></i></span><h2>${esc(c.name)}</h2><span class="mute small">${ps.length} أصناف</span></div><div class="items">${ps.map(itemCard).join('')}</div></section>`; }).join('') || '<div class="empty">المنيو فارغ حالياً</div>'}
@@ -775,7 +795,7 @@ function renderMenu(bannerText) {
   bump = false; icons(); syncCats();
 }
 /* The + 0 − stepper on each menu item (customer menu, cashier and gift shop). */
-const plusBtn = p => { const q = pidQty(p.id); return `<div class="stp ${q ? 'has' : ''}" data-stp><button type="button" class="stp-b add" data-add="${p.id}" aria-label="أضف ${esc(p.name)}"><i data-lucide="plus"></i></button><b class="stp-n">${q}</b><button type="button" class="stp-b sub" data-sub="${p.id}" aria-label="نقّص ${esc(p.name)}" ${q ? '' : 'disabled'}><i data-lucide="minus"></i></button></div>`; };
+const plusBtn = p => { if (qrStop()) return ''; const q = pidQty(p.id); return `<div class="stp ${q ? 'has' : ''}" data-stp><button type="button" class="stp-b add" data-add="${p.id}" aria-label="أضف ${esc(p.name)}"><i data-lucide="plus"></i></button><b class="stp-n">${q}</b><button type="button" class="stp-b sub" data-sub="${p.id}" aria-label="نقّص ${esc(p.name)}" ${q ? '' : 'disabled'}><i data-lucide="minus"></i></button></div>`; };
 /* − takes one off the newest cart line of that item. */
 function subFromCart(pid) { for (let i = cart.length - 1; i >= 0; i--) if (cart[i].pid === pid) { cart[i].qty--; if (cart[i].qty <= 0) cart.splice(i, 1); return; } }
 function itemCard(p) {
@@ -793,14 +813,14 @@ function itemSheet(pid) {
   <div class="ibody"><h2>${esc(p.name)}</h2><p class="mute" style="margin:4px 0 0">${esc(p.desc)}</p>
   ${groups.map(k => `<div class="og"><div class="og-h"><b>${esc(OPT[k].n)}</b>${OPT[k].multi ? '<span class="mute small">اختياري</span>' : ''}</div><div class="opts">${optIdx(p, k).map(i => { const [n, d] = OPT[k].v[i]; const on = OPT[k].multi ? sel[k].includes(i) : sel[k] === i; return `<button type="button" class="opt ${on ? 'on' : ''}" data-og="${k}" data-oi="${i}">${esc(n)}${d ? `<small>${d > 0 ? '+' : ''}${omr(d)}</small>` : ''}</button>`; }).join('')}</div></div>`).join('')}
   </div><div class="ifoot"><span class="qty"><button class="btn" data-q="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${qty}</b><button class="btn" data-q="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span>
-  <button class="btn pri sp" data-act-add style="min-height:54px;font-size:16px">أضف للسلة<span class="dot-sep"></span>${money(priceWith(p, sel) * qty)}</button></div>`;
+  <button class="btn pri sp" data-act-add style="min-height:54px;font-size:16px" ${qrStop() ? 'disabled' : ''}>${qrStop() ? 'الطلب موقوف الحين' : 'أضف للسلة'}<span class="dot-sep"></span>${money(priceWith(p, sel) * qty)}</button></div>`;
   sheet(`<div class="isheet">${body()}</div>`, el => {
     el.classList.add('item-sheet');
     el.addEventListener('click', e => {
       const o = e.target.closest('[data-og]'), qb = e.target.closest('[data-q]'), a = e.target.closest('[data-act-add]');
       if (o) { const k = o.dataset.og, i = +o.dataset.oi; if (OPT[k].multi) sel[k] = sel[k].includes(i) ? sel[k].filter(x => x !== i) : [...sel[k], i].sort(); else sel[k] = i; }
       else if (qb) qty = Math.max(1, qty + +qb.dataset.q);
-      else if (a) { addLine(p, sel, qty); closeSheet(); renderMenuKeep(); toast(`أُضيف ${p.name}`); return; }
+      else if (a) { if (qrStop()) { closeSheet(); render(); return toast(closedMsg()); } addLine(p, sel, qty); closeSheet(); renderMenuKeep(); toast(`أُضيف ${p.name}`); return; }
       else return;
       $('.isheet', el).innerHTML = body(); icons();
     });
@@ -934,7 +954,7 @@ async function placeOrder() {
     if (posMode) ck.table = '';
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; ck.eta = ''; ck.etaT = ''; receipt = ''; closeSheet();
     if (posMode) { go('orders'); if (pay === 'online') payOnline(ref.id); else toast(`تم تسجيل الطلب رقم ${o.no}`); } else { myAdd(ref.id, o.no); go('track-' + ref.id); if (o.pay === 'online') payOnline(ref.id); }
-  } catch (e) { fail(e); } finally { placing = false; }
+  } catch (e) { if (!(await stoppedNow(e))) fail(e); } finally { placing = false; }
 }
 /* Take the gift amount off the card. Returns false (and changes nothing) when the card no longer has enough,
    e.g. the same code was used on two orders at once. */
@@ -1214,6 +1234,7 @@ function giftBuy() {
       if (phoneIntl(d.phone).length < 11) return toast('الرجاء إدخال رقم واتساب صحيح');
       if (!gpay) return toast('الدفع غير متاح حالياً، تواصل مع المقهى');
       if (gpay === 'bank' && !receipt) { toast('الرجاء إرفاق إيصال التحويل'); $('#gpay .upl', el)?.scrollIntoView({block: 'center'}); return; }
+      if (qrStop()) { closeSheet(); render(); return toast(closedMsg()); }
       const btn = $('#gf button.acc', el); btn.disabled = true;
       Object.assign(ck, {name: d.from.trim(), phone: d.phone.trim()});
       const gc = code(10);
@@ -1227,7 +1248,7 @@ function giftBuy() {
         try { const mine = JSON.parse(localStorage.getItem('lc.gifts') || '[]'); mine.push(gc); localStorage.setItem('lc.gifts', JSON.stringify(mine.slice(-20))); } catch (er) {}
         try { const m = JSON.parse(localStorage.getItem('lc.giftOrd') || '{}'); m[gc] = {id: ref.id, pay: gpay}; localStorage.setItem('lc.giftOrd', JSON.stringify(m)); } catch (er) {}
         receipt = ''; endGiftShop(); closeSheet(); go('gift-' + gc); if (gpay === 'online') payOnline(ref.id);
-      } catch (er) { btn.disabled = false; fail(er); }
+      } catch (er) { btn.disabled = false; if (!(await stoppedNow(er))) fail(er); }
     };
   });
 }
@@ -1376,9 +1397,10 @@ function renderStaff(r) {
   const nav = PERMS.filter(p => can(p[0]) && p[0] !== 'pos' && !(p[0] === 'coupons' && can('customers')));
   const badge = activeCount();
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
-  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, expenses: vExpenses, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, more: vMore}[r]();
+  const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, expenses: vExpenses, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, qr: vQr, more: vMore}[r]();
   APP.html = `<div class="shell"><aside class="side"><img src="${LOGO()}" alt=""><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}${k === 'gifts' && pendingGifts().length ? `<span class="badge">${pendingGifts().length}</span>` : ''}</a>`).join('')}
-   <a href="#menu" target="_self"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
+   ${can('qr') ? `<a href="#qr" class="${r === 'qr' ? 'on' : ''}"><i data-lucide="qr-code"></i>باركود المنيو${S.qr.off ? '<span class="badge">موقوف</span>' : ''}</a>` : ''}
+   <a href="#menu" target="_self"><i data-lucide="coffee"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="${LOGO()}" alt=""><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
   <nav class="tabbar" style="grid-template-columns:repeat(${tabs.length + 1},minmax(0,1fr))">${tabs.map(k => { const p = PERMS.find(x => x[0] === k); return `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${p[2]}"></i>${p[1].split(' ')[0]}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}</a>`; }).join('')}<a href="javascript:void 0" data-act="drawer" class="${r === 'more' || !tabs.includes(r) ? 'on' : ''}"><i data-lucide="menu"></i>المزيد</a></nav><div class="dscrim" data-act="drawer"></div></div>`;
@@ -1387,7 +1409,7 @@ function renderStaff(r) {
 }
 function renderDenied() { APP.html = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
-function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}<a href="#menu"><i data-lucide="qr-code"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
+function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}${can('qr') ? '<a href="#qr"><i data-lucide="qr-code"></i>باركود المنيو</a>' : ''}<a href="#menu"><i data-lucide="coffee"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => t >= dayStart(today()) - (days - 1) * 864e5;
@@ -1529,8 +1551,9 @@ function vOrders() {
   const done = S.orders.filter(o => !o.giftFor && ['delivered', 'cancelled'].includes(o.status) && dayKey(o.at) === today()).sort((a, b) => b.at - a.at); /* today's only, empties at the café's midnight; all of them stay in فواتير المبيعات */
   const list = ordFilter === 'active' ? act : done;
   const pg = pendingGifts().length;
+  const stop = S.qr.off ? `<div class="stopbox" style="margin-bottom:14px"><i data-lucide="alert-triangle"></i><div><b>الطلب من الباركود موقوف</b><p data-notr dir="auto">${esc(S.qr.why)}</p></div>${can('qr') ? '<a class="btn sm" href="#qr">تغيير</a>' : ''}</div>` : '';
   return PH('الطلبات', 'التنبيه الصوتي يعمل دائماً، أي طلب جديد يرن مباشرة',
-    `<div class="row">${pg && can('gifts') ? `<a class="btn" href="#gifts"><i data-lucide="gift"></i> هدايا بانتظار التفعيل (${pg})</a>` : ''}${can('pos') ? '<a class="btn pri" href="#pos"><i data-lucide="plus"></i> طلب من الكاشير</a>' : ''}</div>`) +
+    `<div class="row">${pg && can('gifts') ? `<a class="btn" href="#gifts"><i data-lucide="gift"></i> هدايا بانتظار التفعيل (${pg})</a>` : ''}${can('pos') ? '<a class="btn pri" href="#pos"><i data-lucide="plus"></i> طلب من الكاشير</a>' : ''}</div>`) + stop +
   (() => { const rp = S.orders.filter(o => o.refundPending); return rp.length ? `<div class="card pad" style="border:1.5px solid #b3121f;margin-bottom:14px;display:grid;gap:8px"><b style="color:#b3121f"><i data-lucide="alert-triangle"></i> طلبات ملغية مدفوعة أونلاين، لازم ترجع مبلغها يدوياً من لوحة أموال باي</b>${rp.map(o => `<div class="row"><span class="sp">#${o.no} · ${esc(o.phone || '')} · <b class="num">${omr(o.payAmount || o.total)} ${cur()}</b>${o.refundError ? `<div class="small mute" dir="ltr" style="text-align:start">${esc(o.refundError)}</div>` : ''}</span>${isOwner() ? `<button class="btn" data-act="refund-done" data-id="${o.id}"><i data-lucide="check"></i> تم الإرجاع</button>` : ''}</div>`).join('')}</div>` : ''; })() +
   `<div class="row" style="margin-bottom:14px"><div class="seg" id="ordSeg"><button class="${ordFilter === 'active' ? 'on' : ''}" data-of="active">النشطة (${act.length})</button><button class="${ordFilter === 'done' ? 'on' : ''}" data-of="done">المنتهية اليوم (${done.length})</button></div></div>
   ${list.length ? `<div class="board ob">${list.map(orderCard).join('')}</div>` : `<div class="card empty"><i data-lucide="coffee"></i><div>${ordFilter === 'active' ? 'لا توجد طلبات نشطة. أول ما يطلب أحد بيرن الجهاز.' : 'لا توجد طلبات منتهية اليوم. طلبات الأيام السابقة في فواتير المبيعات.'}</div></div>`}`;
@@ -2417,6 +2440,30 @@ let thEdit = {}; /* images picked in «الهوية والألوان» but not s
 const setOpen = new Set(); /* which Settings section is open (one at a time) */
 /* A saved secret shows as dots: the field holds this stand-in, never the real value (the app can't read it). */
 const KEEP = 'kkkk'; /* 4 characters = 4 grey dots */
+/* ---------- the menu QR and its on/off switch ---------- */
+let qrDraft = null; /* the reason being written, not saved yet */
+function qrSwitch() {
+  if (!can('qr')) return '';
+  const off = S.qr.off === true, box = off || qrDraft !== null;
+  return `<div class="qrsw ${box ? 'off' : ''}"><div class="row" style="flex-wrap:nowrap"><span class="sp"><b>الطلب من الباركود</b><br><span class="small ${box ? '' : 'mute'}">${off ? 'موقوف، الزبون يشوف السبب وما يقدر يطلب' : box ? 'ما يتوقف إلا بعد ما تكتب السبب وتضغط «أوقف الطلب»' : 'شغّال، الزبون يمسح ويطلب'}</span></span><label class="tgl"><input type="checkbox" data-act="qr-tgl" aria-label="الطلب من الباركود" ${box ? '' : 'checked'}><i></i></label></div>
+  ${box ? `<label class="f"><span>سبب الإيقاف (يظهر للزبون) <b class="req">*</b></span><textarea class="in" id="qrWhy" rows="3" maxlength="200" placeholder="مثال: عندنا صيانة، نرجع الساعة 5 العصر">${esc(qrDraft ?? S.qr.why)}</textarea></label>
+  <button type="button" class="btn ${off ? 'pri' : 'acc'} block" data-act="qr-save">${off ? 'حفظ السبب' : 'أوقف الطلب'}</button>` : ''}</div>`;
+}
+const qrCard = () => `<div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div>${qrSwitch()}<div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>`;
+function vQr() { return PH('باركود المنيو', 'شغّل الطلب من الباركود أو أوقفه') + `<div style="max-width:520px">${qrCard()}</div>`; }
+async function qrWrite(off, why) {
+  try { await F.setDoc(F.doc(db, 'settings', 'qr'), {off, why, at: Date.now(), by: me?.name || ''}); } catch (e) { fail(e); return false; }
+  return true;
+}
+async function qrToggle() {
+  if (S.qr.off !== true) { qrDraft = qrDraft === null ? '' : null; render(); $('#qrWhy')?.focus(); return; }
+  if (await qrWrite(false, '')) { qrDraft = null; audit('تشغيل', 'الطلب من الباركود'); toast('اشتغل الطلب من الباركود ✓'); render(); }
+}
+async function qrSave() {
+  const i = $('#qrWhy'), why = (i?.value || '').trim(), was = S.qr.off === true;
+  if (!why) { i?.classList.add('bad'); i?.focus(); return toast('اكتب سبب الإيقاف'); }
+  if (await qrWrite(true, why)) { qrDraft = null; audit(was ? 'تعديل' : 'إيقاف', 'الطلب من الباركود', why); toast(was ? 'تم الحفظ' : 'توقف الطلب من الباركود'); render(); }
+}
 function vSettings() {
   const st = S.settings;
   return PH('الإعدادات', 'بيانات الكافيه، رسائل الواتساب، ورمز QR للمنيو') +
@@ -2428,7 +2475,7 @@ function vSettings() {
   <p class="mute small" style="margin:0">المتغيرات: {name} اسم الزبون · {no} رقم الطلب · {car} السيارة</p>
   
   <button class="btn pri">حفظ الإعدادات</button></form>
-  <div class="setsub"><div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div><div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>
+  <div class="setsub">${qrCard()}
   <form id="brf" class="card pad sec" style="margin:0" novalidate><h3><i data-lucide="image"></i> صفحة الترحيب وحسابات التواصل</h3><p class="mute small" style="margin:0">أول صفحة يشوفها الزبون بعد ما يمسح الباركود</p>
   <div class="brand-prev"><span class="ph round">${brandV('logo') ? `<img src="${brandV('logo')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>الشعار</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('logo') ? 'تغيير' : 'رفع الشعار'}<input type="file" accept="image/*" id="brLogo" hidden></label>${brandV('logo') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="logo">حذف</button>' : ''}</span></div>
   <div class="brand-prev"><span class="ph">${brandV('bg') ? `<img src="${brandV('bg')}" alt="">` : '<i data-lucide="image-plus"></i>'}</span><span class="sp"><b>صورة الخلفية</b><br><label class="btn sm"><i data-lucide="upload"></i> ${brandV('bg') ? 'تغيير' : 'رفع الخلفية'}<input type="file" accept="image/*" id="brBg" hidden></label>${brandV('bg') ? ' <button type="button" class="btn sm ghost" data-act="br-rm" data-k="bg">حذف</button>' : ''}</span></div>
@@ -2531,7 +2578,8 @@ function afterStaff(r) {
   }
   if (r === 'settings') document.querySelectorAll('.setlist .card.sec').forEach(c => { const h = c.querySelector(':scope>h3'); if (!h) return; const k = c.id || h.textContent.trim(); c.classList.add('fold'); c.classList.toggle('open', setOpen.has(k));
     h.onclick = () => { const on = !c.classList.contains('open'); document.querySelectorAll('.setlist .card.sec.open').forEach(x => x !== c && x.classList.remove('open')); setOpen.clear(); if (on) setOpen.add(k); c.classList.toggle('open', on); if (on) setTimeout(() => c.scrollIntoView({block: 'start', behavior: 'smooth'}), 30); }; });
-  if (r === 'settings') { qr($('#mq'), baseURL() + '#menu'); $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
+  if (r === 'settings' || r === 'qr') { qr($('#mq'), baseURL() + '#menu'); const w = $('#qrWhy'); if (w) w.oninput = () => { qrDraft = w.value; w.classList.remove('bad'); }; }
+  if (r === 'settings') { $('#sf').onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); put('settings', 'main', {name: d.name.trim() || 'Local Cafe', tagline: d.tagline.trim(), vatNo: (d.vatNo || '').trim(), vat: +d.vat || 0, msgNew: d.msgNew, msgReady: d.msgReady, loyalty: +d.loyalty || 0}).then(() => toast('تم الحفظ')); }; }
   if (r === 'customers') { const i = $('#q'); i.oninput = () => { q = i.value.trim(); const pos = i.selectionStart; render(); const j = $('#q'); j.focus(); j.setSelectionRange(pos, pos); }; }
   if (r === 'audit') { bindRange('auR', au); const i = $('#auQ'); if (i) i.oninput = () => { au.q = i.value; const pos = i.selectionStart; render(); const j = $('#auQ'); j.focus(); j.setSelectionRange(pos, pos); }; const w = $('#auW'); if (w) w.onchange = () => { au.who = w.value; render(); }; }
   if (r === 'sales') { bindRange('invR', inv); const i = $('#invQ'); if (i) i.oninput = () => { inv.q = i.value; inv.page = 1; const pos = i.selectionStart; render(); const j = $('#invQ'); j.focus(); j.setSelectionRange(pos, pos); }; }
@@ -2573,7 +2621,7 @@ document.addEventListener('click', e => {
   if ('pcat' in d) { pf.cat = d.pcat; pfApply(); return; }
   if (d.avail) { const c = t.closest('.pc'); if (c) { c.classList.toggle('off', !t.checked); const l = c.querySelector('.pc-st'); if (l) l.textContent = t.checked ? 'متاح' : 'مخفي'; } put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'qr-tgl': qrToggle, 'qr-save': qrSave, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'emp-del': () => empDel(d.id), 'emp-tx': () => empTx(d.id, route() === 'reports' ? rp : null), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
