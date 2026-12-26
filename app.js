@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798239730';
+import {DICT} from './i18n-dict.js?v=1798313305';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1475,14 +1475,14 @@ function soldOutSheet() {
 }
 function vOrders() {
   const act = S.orders.filter(o => !o.giftFor && !waitPay(o) && ['new', 'preparing', 'ready'].includes(o.status)).sort((a, b) => (b.paidAt || b.at) - (a.paidAt || a.at)); /* newest first */
-  const done = S.orders.filter(o => !o.giftFor && ['delivered', 'cancelled'].includes(o.status)).sort((a, b) => b.at - a.at).slice(0, 20); /* only the latest 20 here; all of them stay in فواتير المبيعات */
+  const done = S.orders.filter(o => !o.giftFor && ['delivered', 'cancelled'].includes(o.status) && dayKey(o.at) === today()).sort((a, b) => b.at - a.at); /* today's only, empties at the café's midnight; all of them stay in فواتير المبيعات */
   const list = ordFilter === 'active' ? act : done;
   const pg = pendingGifts().length;
   return PH('الطلبات', 'التنبيه الصوتي يعمل دائماً، أي طلب جديد يرن مباشرة',
     `<div class="row">${pg && can('gifts') ? `<a class="btn" href="#gifts"><i data-lucide="gift"></i> هدايا بانتظار التفعيل (${pg})</a>` : ''}${can('pos') ? '<a class="btn pri" href="#pos"><i data-lucide="plus"></i> طلب من الكاشير</a>' : ''}</div>`) +
   (() => { const rp = S.orders.filter(o => o.refundPending); return rp.length ? `<div class="card pad" style="border:1.5px solid #b3121f;margin-bottom:14px;display:grid;gap:8px"><b style="color:#b3121f"><i data-lucide="alert-triangle"></i> طلبات ملغية مدفوعة أونلاين، لازم ترجع مبلغها يدوياً من لوحة أموال باي</b>${rp.map(o => `<div class="row"><span class="sp">#${o.no} · ${esc(o.phone || '')} · <b class="num">${omr(o.payAmount || o.total)} ${cur()}</b>${o.refundError ? `<div class="small mute" dir="ltr" style="text-align:start">${esc(o.refundError)}</div>` : ''}</span>${isOwner() ? `<button class="btn" data-act="refund-done" data-id="${o.id}"><i data-lucide="check"></i> تم الإرجاع</button>` : ''}</div>`).join('')}</div>` : ''; })() +
-  `<div class="row" style="margin-bottom:14px"><div class="seg" id="ordSeg"><button class="${ordFilter === 'active' ? 'on' : ''}" data-of="active">النشطة (${act.length})</button><button class="${ordFilter === 'done' ? 'on' : ''}" data-of="done">المنتهية (آخر ${done.length})</button></div></div>
-  ${list.length ? `<div class="board ob">${list.map(orderCard).join('')}</div>` : `<div class="card empty"><i data-lucide="coffee"></i><div>${ordFilter === 'active' ? 'لا توجد طلبات نشطة. أول ما يطلب أحد بيرن الجهاز.' : 'لا شيء بعد'}</div></div>`}`;
+  `<div class="row" style="margin-bottom:14px"><div class="seg" id="ordSeg"><button class="${ordFilter === 'active' ? 'on' : ''}" data-of="active">النشطة (${act.length})</button><button class="${ordFilter === 'done' ? 'on' : ''}" data-of="done">المنتهية اليوم (${done.length})</button></div></div>
+  ${list.length ? `<div class="board ob">${list.map(orderCard).join('')}</div>` : `<div class="card empty"><i data-lucide="coffee"></i><div>${ordFilter === 'active' ? 'لا توجد طلبات نشطة. أول ما يطلب أحد بيرن الجهاز.' : 'لا توجد طلبات منتهية اليوم. طلبات الأيام السابقة في فواتير المبيعات.'}</div></div>`}`;
 }
 function expected(o) {
   let sub = 0;
