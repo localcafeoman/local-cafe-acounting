@@ -417,6 +417,8 @@ export const DICT = {
   "انسخ الرابط": "Copy link",
   "تعذّر إنشاء الملف": "Could not create the file",
   "المنتهية": "Finished",
+  "المنتهية اليوم": "Finished today",
+  "لا توجد طلبات منتهية اليوم. طلبات الأيام السابقة في فواتير المبيعات.": "No finished orders today. Orders from earlier days are in Sales invoices.",
   "آخر": "last",
   "لوحة التحكم": "Dashboard",
   "أول صفحة يشوفها الزبون بعد ما يمسح الباركود": "The first page customers see after scanning the QR code",
