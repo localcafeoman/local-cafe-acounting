@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798313992';
+import {DICT} from './i18n-dict.js?v=1798317762';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -670,6 +670,12 @@ async function ptsAsk(ids) {
   if (!r.ok) throw new Error('points ' + r.status);
   return r.json();
 }
+/* The button shows only once this café's server knows how to answer (cafés without the function never see it); remembered on the phone. */
+let ptsUp = false, ptsProbed = false; try { ptsUp = localStorage.getItem('lc.ptsup') === '1'; } catch (e) {}
+function ptsProbe() {
+  if (ptsUp || ptsProbed) return; ptsProbed = true;
+  ptsAsk([]).then(() => { ptsUp = true; try { localStorage.setItem('lc.ptsup', '1'); } catch (e) {} if (route() === 'menu') render(); }).catch(() => {});
+}
 /* Track page: ask once for each award (again if the award changes), then draw the balance beside the earned points. */
 function ptsTrack(o) {
   const k = o.id + ':' + o.pts; if (!LP.on || !o.pts || k in ptsBal) return;
@@ -704,6 +710,7 @@ function renderLanding() {
   const types = ['table', 'car', 'delivery'].filter(k => oTypes().includes(k));
   const soc = SOC.filter(x => String(st[x[0]] || '').trim());
   if (myList().length) myLoad();
+  if (!me && lpReady && LP.on) ptsProbe();
   APP.html = `<div class="land">
   <header class="lhero ${b.bg ? '' : 'nobg'}">${b.bg ? `<img class="lbg" src="${b.bg}" alt="">` : ''}${langBtn('btn sm langfloat')}
    ${me ? '<button type="button" class="btn sm lback" data-act="staff-home"><i data-lucide="arrow-right"></i> لوحة التحكم</button>' : ''}
@@ -716,7 +723,7 @@ function renderLanding() {
   </header>
   <main class="lbody">
    ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
-   ${!me && lpReady && LP.on ? '<button type="button" class="lbtn" data-act="my-points"><span class="lic" aria-hidden="true">⭐</span><b>نقاطي</b><i data-lucide="chevron-left"></i></button>' : ''}
+   ${!me && lpReady && LP.on && ptsUp ? '<button type="button" class="lbtn" data-act="my-points"><span class="lic" aria-hidden="true">⭐</span><b>نقاطي</b><i data-lucide="chevron-left"></i></button>' : ''}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
   icons();
