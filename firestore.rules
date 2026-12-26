@@ -41,6 +41,7 @@ service cloud.firestore {
         && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
         && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
         && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
+        && request.resource.data.at is int && request.resource.data.at > request.time.toMillis() - 600000 && request.resource.data.at < request.time.toMillis() + 600000
         && request.resource.data.no == get(/databases/$(database)/documents/orders/$(id)).data.no;
       allow read, delete: if isStaff() && staffDoc().role == 'owner';
     }
@@ -94,7 +95,6 @@ service cloud.firestore {
     // Orders.
     // Customers can't send new orders (gift purchases too) while the menu QR is switched off; the cashier can.
     function qrOpen() { return !exists(/databases/$(database)/documents/settings/qr) || get(/databases/$(database)/documents/settings/qr).data.off != true; }
-    function okNum(x) { return x is number && x >= 0 && x < 1000; }
     function okPlace(d) {
       return (!('otype' in d) || d.otype in ['car', 'table', 'delivery'])
         && (!('table' in d) || (d.table is string && d.table.size() <= 10))
@@ -105,17 +105,50 @@ service cloud.firestore {
     function okEtaV(t) { return t is int && t > request.time.toMillis() - 600000 && t < request.time.toMillis() + 21660000; }
     function okArrV(t) { return t is int && t > request.time.toMillis() - 600000 && t <= request.time.toMillis() + 60000; }
     function okEta(d) { return (!('eta' in d) || okEtaV(d.eta)) && (!('arrived' in d) || okArrV(d.arrived)); }
+    // What a phone sends is checked piece by piece, so an order can't carry code or broken data to the staff screens.
+    function okText(m, k, n) { return !(k in m) || (m[k] is string && m[k].size() <= n); }
+    function okCar(c) { return c is map && c.keys().hasOnly(['color', 'type', 'plate']) && okText(c, 'color', 60) && okText(c, 'type', 60) && okText(c, 'plate', 60); }
+    // Only the first line is checked here (rules may do a limited amount of work per order, and a refused big order costs a sale);
+    // the app cleans EVERY line when it reads an order (cleanOrder in app.js), and the server re-prices online ones.
+    function okLines(a) {
+      return a is list && a.size() > 0 && a.size() <= 40 && okLine(a[0]);
+    }
+    function okLine(l) { return l.qty is int && l.qty > 0 && l.qty < 1000 && l.price is number && l.name is string; }
+    function okPhoto(x) { return x is string && x.size() < 700000 && x.matches('^data:image/[a-z]+;base64,[A-Za-z0-9+/=]+$'); }
+    function coupon(k) { return get(/databases/$(database)/documents/coupons/$(k)).data; }
+    // Total = items - discount - gift, none below zero (so none can pass the item total either).
+    function okMoney(d) {
+      return d.sub < 1000 && d.disc >= 0 && d.giftUse >= 0 && d.total >= 0 && d.vat is number && d.vat >= 0 && d.vat < 1000
+        && math.abs(d.sub - d.disc - d.giftUse - d.total) < 0.002;
+    }
+    // A discount is never more than its coupon gives.
+    function okDisc(d, c) {
+      return d.sub + 0.0005 >= c.get('min', 0) && d.disc <= (c.type == 'percent' ? d.sub * c.value / 100.0 : c.value) + 0.002;
+    }
+    function notExpired(x) {
+      let p = x.split('-');
+      return request.time < timestamp.date(int(p[0]), int(p[1]), int(p[2])) + duration.value(1, 'd');
+    }
+    // A new order's coupon: running, not expired, uses left, and this use is counted in the same step.
+    function okCoupon(d) {
+      let c = coupon(d.coupon);
+      return c.active == true && okDisc(d, c)
+        && (c.get('max', 0) == 0 || c.used < c.max)
+        && getAfter(/databases/$(database)/documents/coupons/$(d.coupon)).data.used == c.used + 1
+        && (c.get('expires', '') == '' || notExpired(c.expires));
+    }
     function validOrder(d) {
       return d.keys().hasOnly(['no', 'at', 'items', 'sub', 'disc', 'coupon', 'gift', 'giftUse', 'total', 'vat', 'pay', 'source', 'status', 'paid', 'name', 'phone', 'car', 'note', 'staffId', 'giftDone', 'giftFor', 'receipt', 'rcpt', 'otype', 'table', 'addr', 'loc', 'eta', 'arrived'])
         && okPlace(d) && okEta(d)
-        && (!('receipt' in d) || (d.receipt is string && d.receipt.size() < 700000))
+        && (!('receipt' in d) || d.receipt == '' || okPhoto(d.receipt))
+        && okCar(d.car)
         && d.no == getAfter(/databases/$(database)/documents/meta/counter).data.n
         && d.at is number && d.at > request.time.toMillis() - 600000 && d.at < request.time.toMillis() + 600000
-        && d.items is list && d.items.size() > 0 && d.items.size() <= 40
-        && okNum(d.sub) && okNum(d.disc) && okNum(d.giftUse) && okNum(d.total) && okNum(d.vat)
+        && okLines(d.items)
+        && okMoney(d)
         && d.status == 'new' && d.giftDone == false
         && d.name is string && d.name.size() <= 60 && d.phone is string && d.phone.size() <= 20 && d.note is string && d.note.size() <= 200
-        && (d.coupon == '' || get(/databases/$(database)/documents/coupons/$(d.coupon)).data.active == true)
+        && (d.coupon == '' ? d.disc == 0 : okCoupon(d))
         // «هدية» as the payment only when a gift card covers the whole order (otherwise staff would see it as paid)
         && (d.pay != 'gift' || (d.total == 0 && d.gift != ''))
         && (d.gift == '' || get(/databases/$(database)/documents/gifts/$(d.gift)).data.balance >= d.giftUse)
@@ -125,7 +158,7 @@ service cloud.firestore {
     match /orders/{id} {
       allow get: if true;
       allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos') || can('reports');
-      allow create: if validOrder(request.resource.data) && (
+      allow create: if id.matches('^[A-Za-z0-9]{10,40}$') && validOrder(request.resource.data) && (
           (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift', 'online'] && request.resource.data.paid == false && request.resource.data.staffId == '' && qrOpen())
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
       allow update: if can('orders') || can('pos') || (
@@ -143,10 +176,12 @@ service cloud.firestore {
           && okPlace(request.resource.data)
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['eta']) || okEtaV(request.resource.data.eta))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['arrived']) || okArrV(request.resource.data.arrived))
-          && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 40
-          && okNum(request.resource.data.sub) && okNum(request.resource.data.disc) && okNum(request.resource.data.total) && okNum(request.resource.data.vat)
+          && okLines(request.resource.data.items) && okCar(request.resource.data.car)
+          && (!('edited' in request.resource.data) || request.resource.data.edited is int)
+          && okMoney(request.resource.data)
+          && (request.resource.data.disc == 0 || (resource.data.coupon != '' && okDisc(request.resource.data, coupon(resource.data.coupon))))
           && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank']
-          && (!('receipt' in request.resource.data) || (request.resource.data.receipt is string && request.resource.data.receipt.size() < 700000))
+          && (!('receipt' in request.resource.data) || request.resource.data.receipt == '' || okPhoto(request.resource.data.receipt))
           && request.resource.data.phone is string && request.resource.data.phone.size() <= 20
           && request.resource.data.note is string && request.resource.data.note.size() <= 200);
       allow delete: if can('invedit');
@@ -158,7 +193,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if false;
       allow create, update: if request.resource.data.keys().hasOnly(['img', 'at'])
-        && request.resource.data.img is string && request.resource.data.img.size() < 700000
+        && okPhoto(request.resource.data.img)
         && (can('orders') || (getAfter(/databases/$(database)/documents/orders/$(id)).data.pay == 'bank'
             && getAfter(/databases/$(database)/documents/orders/$(id)).data.paid == false
             && getAfter(/databases/$(database)/documents/orders/$(id)).data.status == 'new'));
@@ -188,8 +223,12 @@ service cloud.firestore {
         && request.resource.data.to is string && request.resource.data.to.size() <= 60
         && request.resource.data.toPhone is string && request.resource.data.toPhone.size() <= 20
         && request.resource.data.msg is string && request.resource.data.msg.size() <= 200
-        && code.size() >= 8);
-      allow update: if can('gifts') || can('invedit') || ((can('orders') || can('pos')) && (
+        && request.resource.data.at is int && request.resource.data.at > request.time.toMillis() - 600000 && request.resource.data.at < request.time.toMillis() + 600000
+        && code.matches('^[A-Z0-9]{8,20}$'));
+      allow update: if can('gifts')
+        // editing or deleting an invoice paid by a gift gives the difference back, never more than the card was worth
+        || (can('invedit') && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance']) && request.resource.data.balance is number && request.resource.data.balance >= 0 && request.resource.data.balance <= resource.data.amount + 0.0005)
+        || ((can('orders') || can('pos')) && (
           // using a gift on an order: the balance may only go down
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balance']) && request.resource.data.balance is number && request.resource.data.balance >= 0 && request.resource.data.balance <= resource.data.balance)
           // activating a gift a customer bought: at most the amount they ordered
@@ -206,8 +245,11 @@ service cloud.firestore {
     }
     match /txns/{id} {
       allow read: if can('finance') || can('sales') || can('purchases') || can('reports');
-      allow create, update: if can('finance') || can('sales') || can('purchases');
-      allow delete: if can('finance') || can('purchases');
+      // Without the finance permission: the daily close posts only its own movements, and a purchase invoice only its own payment.
+      allow create, update: if can('finance')
+        || (can('sales') && id.matches('^close-.*') && request.resource.data.kind == 'close')
+        || (can('purchases') && id.matches('^pur-.*') && request.resource.data.kind == 'purchase');
+      allow delete: if can('finance') || (can('purchases') && id.matches('^pur-.*'));
     }
     match /porders/{id} {
       allow read, write: if can('purchases');

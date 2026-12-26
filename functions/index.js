@@ -44,7 +44,7 @@ const OPT_DEF = {}; /* option groups belong to one item each (own); old shared g
 async function optPrices() {
   const d = (await db.doc('settings/opts').get()).data();
   if (!d || !d.g) return OPT_DEF;
-  const o = {}; for (const [k, g] of Object.entries(d.g)) if (g && g.own) o[k] = {own: g.own, multi: !!g.multi, p: (g.v || []).map(c => +c.p || 0)}; return o;
+  const o = {}; for (const [k, g] of Object.entries(d.g)) if (g && g.own) o[k] = {own: g.own, multi: !!g.multi, def: +g.def || 0, n: (g.v || []).map(c => c.n || ''), p: (g.v || []).map(c => +c.p || 0)}; return o;
 }
 /* The lowest a line may cost: menu price plus the chosen options (a cheaper size lowers it). */
 function linePrice(p, sel, op, pid) {
@@ -52,6 +52,16 @@ function linePrice(p, sel, op, pid) {
   for (const [k, v] of Object.entries(sel || {})) { const t = op[k]; if (!t || (pid && t.own && t.own !== pid)) continue; /* another item's option can't change this price */ const pick = t.multi ? [...new Set((Array.isArray(v) ? v : [v]).map(Number))] : [Array.isArray(v) ? v[0] : v]; for (const i of pick) x += +t.p[+i] || 0; }
   return Math.max(0, x);
 }
+
+/* What staff read on the order (item name and options) must be what was priced: a changed phone could send water's id under the name «لاتيه».
+   The label is built the same way as optLabel in app.js; saved maps come back in another order, so the parts are compared sorted. */
+function optLabel(sel, op) {
+  const out = [];
+  for (const [k, v] of Object.entries(sel || {})) { const t = op[k]; if (!t) continue; if (Array.isArray(v)) v.forEach(i => t.n[i] !== undefined && out.push(t.n[i])); else if (v !== t.def && t.n[v]) out.push(k === 'sugar' ? 'سكر ' + t.n[v] : t.n[v]); }
+  return out.join(' · ');
+}
+const labelSet = t => String(t || '').split(' · ').sort().join(' · ');
+const sameItem = (i, p, op) => i.name === p.name && labelSet(i.opts) === labelSet(optLabel(i.sel, op)) && Object.keys(i.sel || {}).every(k => !op[k] || op[k].own === i.pid);
 
 /* A quantity is a whole number from 1 to 99 (a phone could send 0.01 or -2 to lower the price). */
 const okQty = q => Number.isInteger(+q) && +q >= 1 && +q <= 99;
@@ -71,7 +81,7 @@ async function amountOf(o) {
   let sub = 0; const op = await optPrices();
   for (const i of items) {
     const p = (await db.doc('products/' + i.pid).get()).data();
-    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op, i.pid) || !okQty(i.qty)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
+    if (!p || +i.price + 0.0005 < linePrice(p, i.sel, op, i.pid) || !okQty(i.qty) || !sameItem(i, p, op)) throw Object.assign(new Error('price changed, please order again'), {code: 409});
     if (p.soldOut && p.soldOut === new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409});
     /* stock: what staff screens counted since the quantity was set, plus this order, must stay within dq */
     if (p.dq !== undefined && p.dq !== null && p.dq !== '') { const used = p.sold && p.sold.at === p.dqAt ? +p.sold.n || 0 : 0; const want = items.filter(x => x.pid === i.pid).reduce((a, x) => a + (+x.qty || 0), 0); if (used + want > +p.dq) throw Object.assign(new Error('sold out: ' + (p.name || '')), {code: 409}); }
@@ -128,7 +138,7 @@ async function lookup(c, mref) {
 async function confirm(id, data) {
   const ref = db.doc('orders/' + id); const o = (await ref.get()).data();
   if (!o) return {ok: false, why: 'order'};
-  if (o.paid) return {ok: true, o};
+  if (o.paid) return o.status === 'cancelled' ? {ok: false, why: 'cancelled', o} : {ok: true, o};
   if (!o.payRef) return {ok: false, why: 'not started', o};
   const c = await config(); const want = +o.payAmount;
   /* The order may have changed after the payment box opened (pay method or items): then the money paid is not for this order. */
@@ -141,12 +151,17 @@ async function confirm(id, data) {
     if (same(sign(f, c.key), data.secureHashValue) && String(f.responseCode) === '00' && f.merchantReference === o.payRef && Math.abs(+f.amount - want) < 0.0005) txn = {id: f.transactionId, via: 'signed response'};
   }
   if (!txn) return {ok: false, why: 'not paid', o};
-  if (stale) { await ref.update({payIssue: `دفع ${omr(want)} أونلاين لكن الطلب تغيّر بعدها (${o.pay} · ${omr(o.total)}). راجع الطلب`, payTxn: String(txn.id || txn.idN || txn.transactionId || '')}); return {ok: false, why: 'order changed', o}; }
   const now = Date.now(); const upd = {paid: true, paidAt: now, payTxn: String(txn.id || txn.idN || txn.transactionId || ''), payTxnInfo: JSON.stringify(txn).slice(0, 1500)};
-  const b = db.batch();
-  if (o.giftFor) { b.update(db.doc('gifts/' + o.giftFor), {status: 'active', paid: true, amount: want, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
-  b.update(ref, upd); await b.commit();
-  return {ok: true, o: {...o, ...upd}};
+  /* Read the order again inside the transaction: it may have been cancelled, or confirmed by another call, meanwhile. */
+  const done = await db.runTransaction(async tx => {
+    const x = (await tx.get(ref)).data(); if (!x) return 'order'; if (x.paid) return x.status === 'cancelled' ? 'cancelled' : 'paid';
+    if (x.status === 'cancelled') { tx.update(ref, {...upd, refundPending: true}); return 'refund'; } /* paid after it was cancelled: staff see it until the money is back */
+    if (stale) { tx.update(ref, {payIssue: `دفع ${omr(want)} أونلاين لكن الطلب تغيّر بعدها (${o.pay} · ${omr(o.total)}). راجع الطلب`, payTxn: upd.payTxn}); return 'order changed'; }
+    if (x.giftFor) { tx.update(db.doc('gifts/' + x.giftFor), {status: 'active', paid: true, amount: want, balance: want, by: 'Amwal Pay', paidAt: now}); Object.assign(upd, {status: 'delivered', t_delivered: now, total: want, sub: want}); }
+    tx.update(ref, upd); return 'paid';
+  });
+  if (done === 'refund') { await refundOrder(ref, {...o, ...upd}, c); return {ok: false, why: 'cancelled', o}; }
+  return done === 'paid' ? {ok: true, o: {...o, ...upd}} : {ok: false, why: done, o};
 }
 
 /* Give the money back through Amwal: void first (same day, before settlement), then refund. Returns {ok, via, msg}. */
@@ -170,6 +185,13 @@ async function refundTxn(c, o) {
   return {ok: false, msg: msgs.join(' | ').slice(0, 300)};
 }
 
+/* Refund a cancelled order and note the result; when Amwal refuses, refundPending keeps it on the staff screen. */
+async function refundOrder(ref, o, c) {
+  let r; try { r = await refundTxn(c || await config(), o); } catch (e) { r = {ok: false, msg: e.message}; }
+  await ref.update(r.ok ? {refunded: true, refundPending: false, refundedAt: Date.now(), refundBy: 'Amwal ' + r.via, refundRef: r.ref || ''} : {refundPending: true, refundError: r.msg || ''});
+  return !!r.ok;
+}
+
 /* The customer cancels their own order. Allowed only while it is still new (preparing not started).
    A paid online order is refunded through Amwal; if Amwal refuses, the order is flagged for the staff to refund by hand. */
 async function cancelOrder(id) {
@@ -179,14 +201,16 @@ async function cancelOrder(id) {
     if (!x) throw Object.assign(new Error('order'), {code: 404});
     if (x.status === 'cancelled') return null;
     if (x.status !== 'new' || x.source !== 'qr' || x.giftFor) throw Object.assign(new Error('too late'), {code: 409});
+    const cRef = x.coupon ? db.doc('coupons/' + x.coupon) : null, cp = cRef && (await tx.get(cRef)).data();
+    if (cp) tx.update(cRef, {used: Math.max(0, (+cp.used || 0) - 1)}); /* the coupon (maybe bought with points) can be used again */
     tx.update(ref, {status: 'cancelled', t_cancelled: Date.now(), cancelBy: 'customer'});
     return x;
   });
   if (!o) return {cancelled: true};
-  if (o.pay === 'online' && o.paid) {
-    let r; try { r = await refundTxn(await config(), o); } catch (e) { r = {ok: false, msg: e.message}; }
-    await ref.update(r.ok ? {refunded: true, refundedAt: Date.now(), refundBy: 'Amwal ' + r.via, refundRef: r.ref || ''} : {refundPending: true, refundError: r.msg || ''});
-    return {cancelled: true, refunded: !!r.ok};
+  if (o.pay === 'online' && o.paid) return {cancelled: true, refunded: await refundOrder(ref, o)};
+  if (o.pay === 'online' && o.payRef) { /* maybe paid a moment ago and not confirmed yet: confirm() sends it back */
+    await confirm(id).catch(e => console.warn('cancel check', e.message)); const x = (await ref.get()).data() || {};
+    if (x.paid) return {cancelled: true, refunded: !!x.refunded};
   }
   return {cancelled: true};
 }
@@ -374,7 +398,8 @@ async function rateSummary() {
   const {AggregateField} = require('firebase-admin/firestore');
   const a = (await db.collection('ratings').aggregate({n: AggregateField.count(), avg: AggregateField.average('stars')}).get()).data();
   const v = {rN: a.n || 0, rAvg: a.n ? Math.round(a.avg * 10) / 10 : 0};
-  await db.doc('settings/main').set(v, {merge: true});
+  const st = (await db.doc('settings/main').get()).data() || {};
+  if (st.rN !== v.rN || st.rAvg !== v.rAvg) await db.doc('settings/main').set(v, {merge: true}); /* anyone can call this: write (and redraw every open screen) only on a real change */
   return v;
 }
 

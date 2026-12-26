@@ -1,5 +1,8 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  "الكوبون ما عاد صالح، راجع المبلغ وأرسل الطلب مرة ثانية": "This coupon is no longer valid. Check the total and send the order again",
+  "انتبه: اسم الصنف أو خياراته ما يطابق المنيو. تأكد من الزبون قبل التحضير.": "Careful: the item name or its options don't match the menu. Check with the customer before preparing.",
+  "الطلب ملغي، والمبلغ بيرجع لك": "The order is cancelled and your money will be returned",
   "الطلب موقوف الحين": "Ordering is paused right now",
   "تصفّح المنيو": "Browse the menu",
   "باركود المنيو": "Menu QR code",
