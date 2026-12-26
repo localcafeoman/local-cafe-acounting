@@ -1,5 +1,16 @@
 /* Arabic → English for the whole app. Longer phrases win over shorter ones. */
 export const DICT = {
+  'نقاطي': "My points",
+  'نقاطك تظهر هنا بعد ما تستلم أول طلب من هذا الجوال': "Your points show here after you receive your first order from this phone",
+  'لحظة، نجيب رصيدك…': "One moment, getting your balance…",
+  'ما قدرنا نجيب رصيدك الحين': "We couldn't get your balance right now",
+  'جرّب مرة ثانية': "Try again",
+  'عندك خصم': "You have a discount of",
+  'اطلبه من الموظف': "ask the staff",
+  'نقطة للخصم التالي': "points to your next discount",
+  'نقطة وتحصل خصم': "points to get a discount of",
+  'الرصيد للرقم المنتهي بـ': "Balance for the number ending in",
+  'ورصيدك الحالي': "and your balance is now",
   'رقم جوال الموظف ما يكسب نقاط ولاء.': "The employee's mobile number earns no loyalty points.",
   'رقم الجوال غير صحيح، اكتبه بالأرقام الإنجليزية': 'Invalid mobile number. Type it with English digits.',
   'التفاصيل':'Details',
