@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798320600';
+import {DICT} from './i18n-dict.js?v=1798321914';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -1399,7 +1399,7 @@ function renderStaff(r) {
   const tabs = ['dashboard', 'orders', 'sales', 'customers'].filter(can).slice(0, 4);
   const body = {dashboard: vDashboard, orders: vOrders, sales: vSales, purchases: vPurchases, porders: vPOrders, finance: vFinance, expenses: vExpenses, reports: vReports, loyalty: vLoyalty, customers: vCustomers, products: vProducts, coupons: vCoupons, gifts: vGifts, staff: vStaff, audit: vAudit, ratings: vRatings, settings: vSettings, qr: vQr, more: vMore}[r]();
   APP.html = `<div class="shell"><aside class="side"><img src="${LOGO()}" alt=""><nav class="nav">${nav.map(([k, n, ic]) => SUB[k] ? `<div class="grp ${openGrp.has(k) || SUB[k].some(x => x[0] === r) && !closedGrp.has(k) ? 'open' : ''}"><a href="javascript:void 0" class="gh" data-act="grp" data-g="${k}"><i data-lucide="${ic}"></i>${n}<i data-lucide="chevron-down" class="chev"></i></a>${SUB[k].filter(subOk).map(x => subLink(r, x)).join('')}</div>` : `<a href="#${k}" class="${r === k ? 'on' : ''}"><i data-lucide="${ic}"></i>${n}${k === 'orders' && badge ? `<span class="badge">${badge}</span>` : ''}${k === 'gifts' && pendingGifts().length ? `<span class="badge">${pendingGifts().length}</span>` : ''}</a>`).join('')}
-   ${can('qr') ? `<a href="#qr" class="${r === 'qr' ? 'on' : ''}"><i data-lucide="qr-code"></i>باركود المنيو${S.qr.off ? '<span class="badge">موقوف</span>' : ''}</a>` : ''}
+   ${qrPage() ? `<a href="#qr" class="${r === 'qr' ? 'on' : ''}"><i data-lucide="qr-code"></i>باركود المنيو${S.qr.off ? '<span class="badge">موقوف</span>' : ''}</a>` : ''}
    <a href="#menu" target="_self"><i data-lucide="coffee"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></nav>
    <div class="me"><span class="avatar">${esc(me.name[0])}</span><div class="sp"><b>${esc(me.name)}</b><div class="small" style="opacity:.7">${ROLES[me.role] || ''}</div></div><button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div></aside>
   <div class="main"><div class="mtop"><img src="${LOGO()}" alt=""><span class="sp"></span>${can('pos') ? '<a class="btn sm" href="#pos"><i data-lucide="plus"></i> طلب</a>' : ''}<button class="btn sm icon" data-act="logout" aria-label="خروج"><i data-lucide="log-out"></i></button></div>${body}</div>
@@ -1409,7 +1409,7 @@ function renderStaff(r) {
 }
 function renderDenied() { APP.html = `<div class="login"><div class="card"><i data-lucide="lock"></i><h2>لا توجد صلاحية</h2><button class="btn pri" data-act="logout">تسجيل خروج</button></div></div>`; icons(); }
 const PH = (t, p, x = '') => `<div class="ph"><div class="t"><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div>${x}</div>`;
-function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}${can('qr') ? '<a href="#qr"><i data-lucide="qr-code"></i>باركود المنيو</a>' : ''}<a href="#menu"><i data-lucide="coffee"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
+function vMore() { return PH('المزيد') + `<div class="more">${PERMS.filter(p => can(p[0]) && p[0] !== 'pos').filter(p => !(p[0] === 'coupons' && can('customers'))).flatMap(([k, n, ic]) => SUB[k] ? SUB[k].filter(x => x[0][0] !== '!' && subOk(x)) : [[k, n, ic]]).map(([k, n, ic]) => `<a href="#${k}"><i data-lucide="${ic}"></i>${n}</a>`).join('')}${qrPage() ? '<a href="#qr"><i data-lucide="qr-code"></i>باركود المنيو</a>' : ''}<a href="#menu"><i data-lucide="coffee"></i>منيو الزبائن</a><a href="javascript:void 0" data-act="install"><i data-lucide="download"></i>تثبيت التطبيق</a><a href="javascript:void 0" data-act="lang" data-notr><i data-lucide="languages"></i>${LANG === 'en' ? 'عربي' : 'English'}</a></div>`; }
 
 /* ---------- dashboard ---------- */
 const inRange = (t, days) => t >= dayStart(today()) - (days - 1) * 864e5;
@@ -1551,7 +1551,7 @@ function vOrders() {
   const done = S.orders.filter(o => !o.giftFor && ['delivered', 'cancelled'].includes(o.status) && dayKey(o.at) === today()).sort((a, b) => b.at - a.at); /* today's only, empties at the café's midnight; all of them stay in فواتير المبيعات */
   const list = ordFilter === 'active' ? act : done;
   const pg = pendingGifts().length;
-  const stop = S.qr.off ? `<div class="stopbox" style="margin-bottom:14px"><i data-lucide="alert-triangle"></i><div><b>الطلب من الباركود موقوف</b><p data-notr dir="auto">${esc(S.qr.why)}</p></div>${can('qr') ? '<a class="btn sm" href="#qr">تغيير</a>' : ''}</div>` : '';
+  const stop = S.qr.off ? `<div class="stopbox" style="margin-bottom:14px"><i data-lucide="alert-triangle"></i><div><b>الطلب من الباركود موقوف</b><p data-notr dir="auto">${esc(S.qr.why)}</p></div>${can('qr') ? '<button type="button" class="btn sm" data-act="qr-open">تغيير</button>' : ''}</div>` : '';
   return PH('الطلبات', 'التنبيه الصوتي يعمل دائماً، أي طلب جديد يرن مباشرة',
     `<div class="row">${pg && can('gifts') ? `<a class="btn" href="#gifts"><i data-lucide="gift"></i> هدايا بانتظار التفعيل (${pg})</a>` : ''}${can('pos') ? '<a class="btn pri" href="#pos"><i data-lucide="plus"></i> طلب من الكاشير</a>' : ''}</div>`) + stop +
   (() => { const rp = S.orders.filter(o => o.refundPending); return rp.length ? `<div class="card pad" style="border:1.5px solid #b3121f;margin-bottom:14px;display:grid;gap:8px"><b style="color:#b3121f"><i data-lucide="alert-triangle"></i> طلبات ملغية مدفوعة أونلاين، لازم ترجع مبلغها يدوياً من لوحة أموال باي</b>${rp.map(o => `<div class="row"><span class="sp">#${o.no} · ${esc(o.phone || '')} · <b class="num">${omr(o.payAmount || o.total)} ${cur()}</b>${o.refundError ? `<div class="small mute" dir="ltr" style="text-align:start">${esc(o.refundError)}</div>` : ''}</span>${isOwner() ? `<button class="btn" data-act="refund-done" data-id="${o.id}"><i data-lucide="check"></i> تم الإرجاع</button>` : ''}</div>`).join('')}</div>` : ''; })() +
@@ -2441,6 +2441,11 @@ const setOpen = new Set(); /* which Settings section is open (one at a time) */
 /* A saved secret shows as dots: the field holds this stand-in, never the real value (the app can't read it). */
 const KEEP = 'kkkk'; /* 4 characters = 4 grey dots */
 /* ---------- the menu QR and its on/off switch ---------- */
+const qrPage = () => can('qr') && !can('settings'); /* the switch is in Settings; a manager who can't open Settings gets a page of its own */
+function qrOpen() {
+  if (!can('settings')) return go('qr');
+  setOpen.clear(); setOpen.add('qrc'); go('settings'); setTimeout(() => $('#qrc')?.scrollIntoView({block: 'start', behavior: 'smooth'}), 80);
+}
 let qrDraft = null; /* the reason being written, not saved yet */
 function qrSwitch() {
   if (!can('qr')) return '';
@@ -2449,7 +2454,7 @@ function qrSwitch() {
   ${box ? `<label class="f"><span>سبب الإيقاف (يظهر للزبون) <b class="req">*</b></span><textarea class="in" id="qrWhy" rows="3" maxlength="200" placeholder="مثال: عندنا صيانة، نرجع الساعة 5 العصر">${esc(qrDraft ?? S.qr.why)}</textarea></label>
   <button type="button" class="btn ${off ? 'pri' : 'acc'} block" data-act="qr-save">${off ? 'حفظ السبب' : 'أوقف الطلب'}</button>` : ''}</div>`;
 }
-const qrCard = () => `<div class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div>${qrSwitch()}<div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>`;
+const qrCard = () => `<div id="qrc" class="card pad sec" style="margin:0;text-align:center"><h3 style="justify-content:center"><i data-lucide="qr-code"></i> QR المنيو للسيارات والطاولات</h3><div class="qrbox" id="mq"></div>${qrSwitch()}<div class="grid2" style="grid-template-columns:1fr 1fr"><button type="button" class="btn pri" data-act="qr-pdf"><i data-lucide="file-down"></i> حمّل PDF</button><button type="button" class="btn" data-copy="${esc(baseURL() + '#menu')}"><i data-lucide="copy"></i> انسخ الرابط</button></div></div>`;
 function vQr() { return PH('باركود المنيو', 'شغّل الطلب من الباركود أو أوقفه') + `<div style="max-width:520px">${qrCard()}</div>`; }
 async function qrWrite(off, why) {
   try { await F.setDoc(F.doc(db, 'settings', 'qr'), {off, why, at: Date.now(), by: me?.name || ''}); } catch (e) { fail(e); return false; }
@@ -2621,7 +2626,7 @@ document.addEventListener('click', e => {
   if ('pcat' in d) { pf.cat = d.pcat; pfApply(); return; }
   if (d.avail) { const c = t.closest('.pc'); if (c) { c.classList.toggle('off', !t.checked); const l = c.querySelector('.pc-st'); if (l) l.textContent = t.checked ? 'متاح' : 'مخفي'; } put('products', d.avail, {active: t.checked}); return; }
   e.preventDefault();
-  ({checkout, install, 'qr-tgl': qrToggle, 'qr-save': qrSave, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
+  ({checkout, install, 'qr-tgl': qrToggle, 'qr-open': qrOpen, 'qr-save': qrSave, 'reset-all': resetAll, 'qr-pdf': () => qrPDF(baseURL() + '#menu', 'menu-qr.pdf').catch(() => toast('تعذّر إنشاء الملف')), 'staff-home': () => { otAsked = false; go(firstPage()); }, home: () => { endGiftShop(); otAsked = false; render(); scrollTo(0, 0); }, 'br-rm': d => { brEdit[d.k] = ''; render(); toast('اضغط حفظ صفحة الترحيب'); }, 'gift-buy': startGiftShop, 'gift-cancel': () => { endGiftShop(); render(); scrollTo(0, 0); }, 'gift-back': () => closeSheet(), 'apply-code': applyCode, logout, sound: () => enableSound(), 'close-day': () => { salesDay = today(); closeDay(); }, csv: exportCSV, 'inv-more': () => { inv.page++; render(); }, 'rep-csv': repCSV, 'rep-print': () => print(),
     'emp-del': () => empDel(d.id), 'emp-tx': () => empTx(d.id, route() === 'reports' ? rp : null), 'pur-new': () => purForm(), 'exp-new': () => expForm(), 'cust-new': () => custForm(), 'cust-edit': () => custForm(d.id), 'cust-del': () => custDel(d.id), 'prod-new': () => onProducts(() => prodForm()), 'cpn-new': () => cpnForm(), 'gift-staff': giftStaff, 'emp-new': () => empForm(), 
     'cat-new': () => onProducts(() => sheet(`${sh('قسم جديد')}<form id="ctf" class="sec"><label class="f">اسم القسم<input class="in" name="n" required></label><label class="f">الاسم بالإنجليزي<input class="in" name="en" dir="ltr"></label><button class="btn pri block">إضافة</button></form>`, el => { $('#ctf', el).onsubmit = ev => { ev.preventDefault(); const fd = new FormData(ev.target); const n = fd.get('n').trim(); if (!n) return; put('cats', uid(8), {name: n, nameEn: (fd.get('en') || '').trim(), ord: S.cats.length}); closeSheet(); }; })),
     'seed-menu': () => seedMenu().then(() => toast('تمت إضافة المنيو')).catch(fail),
