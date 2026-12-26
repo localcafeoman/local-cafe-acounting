@@ -3,7 +3,7 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798317762';
+import {DICT} from './i18n-dict.js?v=1798319323';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -198,8 +198,11 @@ let liveBrand = false;
 const saveBrand = () => { try { localStorage.setItem(BRAND_KEY, JSON.stringify(S.brand)); } catch (e) {} };
 F.onSnapshot(F.doc(db, 'settings', 'brand'), d => { if (d.metadata.fromCache && !d.exists()) return; liveBrand = true; S.brand = d.data() || {}; saveBrand(); soon(); }, () => {});
 const LP_DEF = {on: true, rate: 10, redeemPts: 100, redeemVal: 1};
-let LP = {...LP_DEF}, lpReady = false;
-F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { LP = {...LP_DEF, ...(d.data() || {})}; lpReady = true; soon(); }, () => {});
+/* The last copy is kept on the phone (like the menu), so «نقاطي» is there from the first draw and doesn't wait for the live connection. */
+let LP = {...LP_DEF}, lpReady = false, liveLP = false;
+const setLP = x => { LP = {...LP_DEF, ...x}; lpReady = true; try { localStorage.setItem('lc.lp', JSON.stringify(LP)); } catch (e) {} soon(); };
+try { const x = JSON.parse(localStorage.getItem('lc.lp') || 'null'); if (x) { LP = {...LP_DEF, ...x}; lpReady = true; } } catch (e) {}
+F.onSnapshot(F.doc(db, 'settings', 'loyalty'), d => { if (d.metadata.fromCache && !d.exists()) return; liveLP = true; setLP(d.data() || {}); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'opts'), d => { if (d.metadata.fromCache && !d.exists()) return; const x = d.data(); if (x) { optIn(x); try { localStorage.setItem('lc.opts', JSON.stringify(x)); } catch (e) {} } else { OPT = OPT_DEF; OPT_ORD = Object.keys(OPT_DEF); localStorage.removeItem('lc.opts'); } trRe = null; soon(); }, () => {});
 F.onSnapshot(F.doc(db, 'settings', 'main'), d => { S.settings = {...DEF_SETTINGS, ...(d.data() || {})}; TZ = S.settings.tz || 'Asia/Muscat'; applyTheme(); saveMenu(); soon(); }, () => {});
 F.onSnapshot(F.collection(db, 'cats'), snap => { S.cats = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => (a.ord ?? 0) - (b.ord ?? 0)); saveMenu(); soon(); }, () => {});
@@ -209,7 +212,8 @@ const restVal = v => { if (!v) return null; if ('stringValue' in v) return v.str
 const restObj = f => { const o = {}; for (const k in (f || {})) o[k] = restVal(f[k]); return o; };
 const restDoc = d => ({...restObj(d.fields), id: d.name.split('/').pop()});
 const byOrd = (a, b) => (a.ord ?? 0) - (b.ord ?? 0);
-if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m, b]) => {
+if (window.__menuP && !firebaseConfig.emulator) window.__menuP.then(([p, c, m, b, l]) => {
+  if (!liveLP && l && l.fields) setLP(restObj(l.fields));
   if (!liveBrand && b && b.fields) { S.brand = restObj(b.fields); saveBrand(); soon(); }
   if (liveMenu) return;
   if (!p || !p.documents) return;
@@ -278,6 +282,7 @@ function startStaff() {
 function startRest() {
   if (can('gifts') || can('pos') || can('orders')) giftLookReady(); /* load the gift card look early */
   if (!me) return;
+  ptsMark();
   if (can('purchases') || can('dashboard') || can('reports')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers') || can('reports')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
   if (can('coupons')) unsubs.push(listen('coupons', F.collection(db, 'coupons'), d => ({...d.data(), code: d.id})));
@@ -670,12 +675,16 @@ async function ptsAsk(ids) {
   if (!r.ok) throw new Error('points ' + r.status);
   return r.json();
 }
-/* The button shows only once this café's server knows how to answer (cafés without the function never see it); remembered on the phone. */
-let ptsUp = false, ptsProbed = false; try { ptsUp = localStorage.getItem('lc.ptsup') === '1'; } catch (e) {}
+/* The button shows only when this café's server knows how to answer. Staff screens find that out and save it in settings/main (ptsUp),
+   which every phone reads with the menu, so customers don't wait for a check. Until it is saved, the phone checks by itself and remembers. */
+let ptsUp = false, ptsTries = 0; try { ptsUp = localStorage.getItem('lc.ptsup') === '1'; } catch (e) {}
+const ptsLive = () => ptsUp || S.settings.ptsUp === true;
 function ptsProbe() {
-  if (ptsUp || ptsProbed) return; ptsProbed = true;
-  ptsAsk([]).then(() => { ptsUp = true; try { localStorage.setItem('lc.ptsup', '1'); } catch (e) {} if (route() === 'menu') render(); }).catch(() => {});
+  if (ptsLive() || ptsTries) return; ptsTries = 1;
+  const go = () => ptsAsk([]).then(() => { ptsUp = true; try { localStorage.setItem('lc.ptsup', '1'); } catch (e) {} if (route() === 'menu') render(); });
+  go().catch(() => setTimeout(() => go().catch(() => {}), 3000));
 }
+const ptsMark = () => { if (can('settings') && S.settings.ptsUp !== true) ptsAsk([]).then(() => put('settings', 'main', {ptsUp: true}, false)).catch(() => {}); };
 /* Track page: ask once for each award (again if the award changes), then draw the balance beside the earned points. */
 function ptsTrack(o) {
   const k = o.id + ':' + o.pts; if (!LP.on || !o.pts || k in ptsBal) return;
@@ -723,7 +732,7 @@ function renderLanding() {
   </header>
   <main class="lbody">
    ${[...types.map(k => [k, LAND_EM[k], OTYPE[k][0]]), ['gift', '🎁', 'أهدِ صديق']].map(([k, em, l]) => `<button type="button" class="lbtn" data-land="${k}"><span class="lic" aria-hidden="true">${em}</span><b>${l}</b><i data-lucide="chevron-left"></i></button>`).join('')}
-   ${!me && lpReady && LP.on && ptsUp ? '<button type="button" class="lbtn" data-act="my-points"><span class="lic" aria-hidden="true">⭐</span><b>نقاطي</b><i data-lucide="chevron-left"></i></button>' : ''}
+   ${!me && lpReady && LP.on && ptsLive() ? '<button type="button" class="lbtn" data-act="my-points"><span class="lic" aria-hidden="true">⭐</span><b>نقاطي</b><i data-lucide="chevron-left"></i></button>' : ''}
    ${soc.length ? `<nav class="lsoc">${soc.map(([k, l, ic, f]) => `<a href="${esc(f(String(st[k])))}" target="_blank" rel="noopener" aria-label="${l}" title="${l}">${socIcon(ic)}</a>`).join('')}</nav>` : ''}
   </main></div>`;
   icons();
