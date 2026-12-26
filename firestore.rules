@@ -15,7 +15,13 @@ service cloud.firestore {
     // Café settings and menu: everyone reads, only permitted staff edit.
     match /settings/{id} {
       allow read: if true;
-      allow write: if can('settings') || (id == 'loyalty' && can('customers')) || (id == 'opts' && can('products'));
+      allow write: if (id != 'qr' && can('settings')) || (id == 'loyalty' && can('customers')) || (id == 'opts' && can('products'));
+      // The switch beside the menu QR: only the owner and managers stop or restart customer orders, and a stop needs a reason.
+      allow create, update: if id == 'qr' && isStaff() && staffDoc().role in ['owner', 'manager']
+        && request.resource.data.keys().hasOnly(['off', 'why', 'at', 'by'])
+        && request.resource.data.off is bool && request.resource.data.why is string && request.resource.data.why.size() <= 200
+        && (!request.resource.data.off || request.resource.data.why.size() > 0)
+        && request.resource.data.at is int && request.resource.data.by is string && request.resource.data.by.size() <= 80;
     }
     match /cats/{id} {
       allow read: if true;
@@ -86,6 +92,8 @@ service cloud.firestore {
     }
 
     // Orders.
+    // Customers can't send new orders (gift purchases too) while the menu QR is switched off; the cashier can.
+    function qrOpen() { return !exists(/databases/$(database)/documents/settings/qr) || get(/databases/$(database)/documents/settings/qr).data.off != true; }
     function okNum(x) { return x is number && x >= 0 && x < 1000; }
     function okPlace(d) {
       return (!('otype' in d) || d.otype in ['car', 'table', 'delivery'])
@@ -118,7 +126,7 @@ service cloud.firestore {
       allow get: if true;
       allow list: if can('orders') || can('dashboard') || can('sales') || can('customers') || can('staff') || can('pos') || can('reports');
       allow create: if validOrder(request.resource.data) && (
-          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift', 'online'] && request.resource.data.paid == false && request.resource.data.staffId == '')
+          (request.resource.data.source == 'qr' && request.resource.data.pay in ['atcar', 'cash', 'card', 'bank', 'gift', 'online'] && request.resource.data.paid == false && request.resource.data.staffId == '' && qrOpen())
           || (request.resource.data.source == 'pos' && can('pos') && request.resource.data.staffId == request.auth.uid));
       allow update: if can('orders') || can('pos') || (
           // «وصلت»: the customer of a car order tells staff they have arrived (only this field).
