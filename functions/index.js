@@ -303,6 +303,7 @@ exports._test.buildReport = buildReport; exports._test.reportHTML = reportHTML; 
    Subscriptions sit in pushsubs/{orderId}, which no app can read either.
      GET  /key                     -> the public key the phone needs to subscribe
      POST /sub    {id, sub, back}  -> saves the phone's subscription for that order
+     POST /points {ids}            -> the loyalty balance behind the customer's own orders (see pointsOf)
      POST /notify {id}  (staff sign-in token) -> sends the order's current status to the customer */
 const STAFF_ROLES_OK = s => s && s.active === true;
 async function vapid() {
@@ -342,6 +343,7 @@ exports.push = onRequest({region: REGION, cors: true, maxInstances: 5, timeoutSe
     if (p.endsWith('/key')) return res.json({key: (await vapid()).pub});
     if (req.method !== 'POST') return res.status(405).json({error: 'POST'});
     if (p.endsWith('/rated')) return res.json(await rateSummary());
+    if (p.endsWith('/points')) return res.json(await pointsOf(req.body?.ids));
     const b = req.body || {}; const id = String(b.id || '');
     if (!/^[A-Za-z0-9_-]{5,40}$/.test(id)) return res.status(400).json({error: 'bad id'});
     if (p.endsWith('/sub')) {
@@ -374,4 +376,19 @@ async function rateSummary() {
   const v = {rN: a.n || 0, rAvg: a.n ? Math.round(a.avg * 10) / 10 : 0};
   await db.doc('settings/main').set(v, {merge: true});
   return v;
+}
+
+/* Loyalty balance for the customer («نقاطي» and the track page). Apps can't read customer records, and there is no lookup
+   by phone number: the phone sends the ids of its own orders (long and random), and gets the balance of the number on the
+   latest delivered one. An order still on its way answers nothing, since its number can be typed by anyone. */
+const intl = p => { p = String(p || '').replace(/\D/g, ''); if (p.startsWith('00')) p = p.slice(2); return p.length === 8 ? '968' + p : p; }; /* same as phoneIntl in app.js */
+async function pointsOf(ids) {
+  const l = [...new Set(Array.isArray(ids) ? ids : [])].filter(x => typeof x === 'string' && /^[A-Za-z0-9_-]{5,40}$/.test(x)).slice(0, 15);
+  if (!l.length) return {};
+  const o = (await db.getAll(...l.map(x => db.doc('orders/' + x)))).map(d => d.data())
+    .filter(x => x && x.status === 'delivered' && !x.giftFor && intl(x.phone).length >= 11).sort((a, b) => b.at - a.at)[0];
+  if (!o) return {};
+  let k = intl(o.phone), c = (await db.doc('customers/' + k).get()).data() || {};
+  if (c.movedTo && !c.points) { k = String(c.movedTo); c = (await db.doc('customers/' + k).get()).data() || {}; } /* staff changed the customer's number */
+  return {pts: Math.max(0, Math.round(+c.points || 0)), tail: k.slice(-3)};
 }
