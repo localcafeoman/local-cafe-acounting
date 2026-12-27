@@ -3,12 +3,35 @@
 import * as F from './fb.js';
 import * as CFG from './firebase-config.js';
 const {firebaseConfig} = CFG; const CAFE = CFG.CAFE || {}; /* CAFE.sampleMenu: Local Cafe's photo menu button (menu/ folder) */
-import {DICT} from './i18n-dict.js?v=1798321914';
+import {DICT} from './i18n-dict.js?v=1798325137';
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = (n = 20) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => 'abcdefghijkmnopqrstuvwxyz23456789'[x % 33]).join(''); };
-const code = (n = 6) => Array.from({length: n}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+const code = (n = 6) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, x => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 32]).join(''); };
+/* Orders, gifts and ratings are written by customers' phones, so anyone can send anything in them. Everything read back
+   passes through here first: numbers become numbers, texts become texts, and a broken line can't stop a screen or carry code. */
+const num = v => Number.isFinite(+v) ? +v : 0;
+const str = v => typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const okId = id => /^[A-Za-z0-9_-]{1,64}$/.test(id);
+const cleanLine = l => ({...l, pid: str(l.pid), name: str(l.name), opts: str(l.opts), sel: isObj(l.sel) ? l.sel : {}, price: num(l.price), cost: num(l.cost), qty: num(l.qty)});
+const cleanLines = a => (Array.isArray(a) ? a : []).filter(isObj).map(cleanLine);
+function cleanOrder(d, id) {
+  const o = {...d, id, items: cleanLines(d.items), car: {}, status: STATUS[d.status] ? d.status : 'new'};
+  if (isObj(d.car)) ['color', 'type', 'plate'].forEach(k => { if (k in d.car) o.car[k] = str(d.car[k]); });
+  ['no', 'at', 'sub', 'disc', 'giftUse', 'total', 'vat'].forEach(k => o[k] = num(d[k]));
+  ['eta', 'arrived', 'edited', 'pts'].forEach(k => { if (k in d) o[k] = num(d[k]); });
+  ['name', 'phone', 'note', 'coupon', 'gift', 'pay', 'source', 'staffId'].forEach(k => o[k] = str(d[k]));
+  ['otype', 'table', 'addr', 'loc', 'receipt', 'giftFor'].forEach(k => { if (k in d) o[k] = str(d[k]); });
+  return o;
+}
+function cleanGift(d, gc) {
+  const g = {...d, code: gc}; ['amount', 'balance', 'at'].forEach(k => g[k] = num(d[k])); ['from', 'to', 'toPhone', 'msg', 'by', 'status'].forEach(k => g[k] = str(d[k]));
+  if ('items' in d) g.items = cleanLines(d.items); return g;
+}
+const cleanRating = (d, id) => ({...d, id, no: num(d.no), at: num(d.at), stars: Math.max(1, Math.min(5, Math.round(num(d.stars)) || 1)), comment: str(d.comment), phone: str(d.phone)});
+const orderDocs = sn => sn.docs.filter(d => okId(d.id)).map(d => cleanOrder(d.data(), d.id));
 const omr = v => { const d = (typeof S !== 'undefined' && S.settings.dec === 2) ? 2 : 3; return (Math.round((+v || 0) * 1000) / 1000).toFixed(d); };
 const money = v => `<span class="money">${omr(v)} <small>${cur()}</small></span>`;
 /* Café-wide settings (Settings › الإقليم والعملة); Local Cafe defaults: Omani rial, 3 decimals, Muscat time. */
@@ -163,7 +186,7 @@ const CUST = /^#(menu|track-|gift-|coupon-)/.test(location.hash);
 try { db = CUST ? F.initializeFirestore(fbApp, {}) : F.initializeFirestore(fbApp, {localCache: F.persistentLocalCache({tabManager: F.persistentMultipleTabManager()})}); } catch (e) { db = F.initializeFirestore(fbApp, {}); }
 if (firebaseConfig.emulator) { F.connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true}); F.connectFirestoreEmulator(db, '127.0.0.1', 8080); }
 const DEF_SETTINGS = {name: 'Local Cafe', tagline: 'قهوتك المفضلة توصلك لين سيارتك', vat: 5, msgNew: 'هلا {name} 👋 استلمنا طلبك رقم {no} وجاري تحضيره ☕', msgReady: 'طلبك رقم {no} جاهز وفي الطريق لسيارتك ({car}) 🚗', loyalty: 6, payOnline: false, best: []};
-let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], expenses: [], employees: [], coupons: [], gifts: [], closes: [], ratings: [], track: {}, dayCache: {}, rangeCache: {}};
+let S = {settings: {...DEF_SETTINGS}, plog: [], accounts: [], txns: [], porders: [], cats: [], products: [], customers: [], orders: [], purchases: [], expenses: [], employees: [], coupons: [], gifts: [], closes: [], ratings: [], track: {}, rangeCache: {}};
 let ready = {menu: false, auth: false, setup: null};
 const fail = e => { console.error(e); toast(e && e.code === 'permission-denied' ? 'لا توجد صلاحية لهذا الإجراء' : 'تعذّر الحفظ، تحقق من الاتصال'); };
 /* Audit log (سجل العمليات): every staff change is written once and can never be edited or deleted. */
@@ -184,7 +207,7 @@ const keepImgs = (a, fn) => { const old = {}; a.querySelectorAll('img[src]').for
 const APP = {set html(h) { const a = $('#app'); if (h === lastH && a.firstChild) return; lastH = h; keepImgs(a, () => { a.innerHTML = h; }); }};
 let rt = 0; const soon = () => { clearTimeout(rt); rt = setTimeout(() => { const a = document.activeElement; if (a && a.matches('#app input, #app textarea, #app select')) return; render(); }, 60); };
 let retryT = 0; const retry = () => { clearTimeout(retryT); retryT = setTimeout(() => { if (me) startStaff(); }, 2500); };
-const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.map(map); if (key === 'employees') syncNoPts(); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
+const listen = (key, ref, map = d => ({...d.data(), id: d.id})) => F.onSnapshot(ref, snap => { S[key] = snap.docs.filter(d => okId(d.id)).map(map); if (key === 'employees') syncNoPts(); soon(); }, e => { console.warn(key, e.code); if (e.code === 'permission-denied') { S[key] = []; soon(); } else retry(); });
 
 /* public data: settings, menu. The last copy is kept on the phone so the menu opens instantly next time. */
 const MENU_KEY = 'lc.menu.v1';
@@ -244,7 +267,7 @@ async function saveNew(ref, o) {
   const run = inline => F.runTransaction(db, async tx => {
     const cRef = F.doc(db, 'meta', 'counter'); const c = await tx.get(cRef); const n = (c.exists() ? c.data().n : 100) + 1; o.no = n;
     const x = {...o}; if (inline && x.rcpt) { delete x.rcpt; x.receipt = receipt; }
-    tx.set(cRef, {n}); tx.set(ref, strip(x)); if (!inline && x.rcpt) tx.set(F.doc(db, 'receipts', ref.id), {img: receipt, at: Date.now()});
+    tx.set(cRef, {n}); tx.set(ref, strip(x)); if (x.coupon) tx.update(F.doc(db, 'coupons', x.coupon), {used: F.increment(1)}); /* the rules refuse an order whose coupon use isn't counted */ if (!inline && x.rcpt) tx.set(F.doc(db, 'receipts', ref.id), {img: receipt, at: Date.now()});
   });
   try { await run(false); } catch (e) {
     if (e.code === 'permission-denied' && (o.eta || o.arrived)) { delete o.eta; delete o.arrived; return saveNew(ref, o); } /* rules not deployed yet: send the order without the arrival time */
@@ -253,10 +276,11 @@ async function saveNew(ref, o) {
 /* Bank-transfer receipt photos live in receipts/{orderId}, not inside the order, so opening the staff screens
    doesn't download every photo. Old orders still carrying the photo are moved once by the owner's screen. */
 const rcCache = {};
+const okImg = v => typeof v === 'string' && /^data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+$/.test(v) ? v : ''; /* a real photo only: the receipt comes from the customer's phone */
 async function receiptOf(o) {
-  if (o.receipt) return o.receipt; if (!o.rcpt) return '';
+  if (o.receipt) return okImg(o.receipt); if (!o.rcpt) return '';
   if (rcCache[o.id]) return rcCache[o.id];
-  try { const d = await F.getDoc(F.doc(db, 'receipts', o.id)); return rcCache[o.id] = d.data()?.img || ''; } catch (e) { return ''; }
+  try { const d = await F.getDoc(F.doc(db, 'receipts', o.id)); return rcCache[o.id] = okImg(d.data()?.img); } catch (e) { return ''; }
 }
 let rcMoved = false;
 async function moveReceipts() {
@@ -274,7 +298,7 @@ function startStaff() {
   if (me?.role === 'owner') unsubs.push(F.onSnapshot(F.doc(db, 'report', 'mail'), d => { S.rmail = d.data() || {}; soon(); }, () => {}));
   const since = new Date(dayStart(today()) - 35 * 864e5);
   if (['orders', 'dashboard', 'sales', 'customers', 'staff', 'pos', 'reports'].some(can)) unsubs.push(F.onSnapshot(F.query(F.collection(db, 'orders'), F.where('at', '>=', since.getTime())), snap => {
-    S.orders = snap.docs.map(d => ({...d.data(), id: d.id})).sort((a, b) => a.at - b.at); syncSold();
+    S.orders = orderDocs(snap).sort((a, b) => a.at - b.at); syncSold();
     if (!firstOrders) { const fresh = snap.docChanges().filter(c => !c.doc.metadata.hasPendingWrites && c.doc.data().status === 'new' && ((c.type === 'added' && !waitPay(c.doc.data())) || (c.type === 'modified' && c.doc.data().paidAt > Date.now() - 60000 && c.doc.data().pay === 'online'))); const cx = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().status === 'cancelled' && c.doc.data().cancelBy === 'customer' && c.doc.data().t_cancelled > Date.now() - 60000 && !c.doc.data().refundedAt && !c.doc.data().refundPending); if (cx.length) { staffPing(`الزبون لغى الطلب #${cx[cx.length - 1].doc.data().no}`); }
     if (fresh.length) { const last = fresh[fresh.length - 1].doc.data(); staffPing(last.giftFor ? 'طلب هدية جديد، فعّله من قسم الهدايا' : `طلب جديد #${last.no}`); }
       const ed = snap.docChanges().filter(c => c.type === 'modified' && c.doc.data().edited > Date.now() - 60000 && c.doc.data().status === 'new' && !c.doc.metadata.hasPendingWrites); if (ed.length) { staffPing(`العميل عدّل الطلب #${ed[ed.length - 1].doc.data().no}`); }
@@ -292,15 +316,15 @@ function startRest() {
   if (can('purchases') || can('dashboard') || can('reports')) unsubs.push(listen('purchases', F.collection(db, 'purchases')));
   if (can('customers') || can('reports')) { unsubs.push(listen('customers', F.collection(db, 'customers'))); unsubs.push(listen('plog', F.collection(db, 'plog'))); }
   if (can('coupons')) unsubs.push(listen('coupons', F.collection(db, 'coupons'), d => ({...d.data(), code: d.id})));
-  if (can('gifts') || can('dashboard') || can('reports')) unsubs.push(listen('gifts', F.collection(db, 'gifts'), d => ({...d.data(), code: d.id})));
+  if (can('gifts') || can('dashboard') || can('reports')) unsubs.push(listen('gifts', F.collection(db, 'gifts'), d => cleanGift(d.data(), d.id)));
   if (can('staff')) unsubs.push(listen('employees', F.collection(db, 'staff')));
   if (can('sales') || can('reports')) unsubs.push(listen('closes', F.collection(db, 'closes')));
   if (['finance', 'sales', 'purchases', 'reports'].some(can)) { unsubs.push(listen('accounts', F.collection(db, 'accounts'))); unsubs.push(listen('txns', F.collection(db, 'txns'))); }
   if (can('purchases')) unsubs.push(listen('porders', F.collection(db, 'porders')));
   if (can('finance') || can('reports')) unsubs.push(listen('expenses', F.collection(db, 'expenses')));
-  if (me?.role === 'owner') unsubs.push(listen('ratings', F.query(F.collection(db, 'ratings'), F.orderBy('at', 'desc'), F.limit(300))));
+  if (me?.role === 'owner') unsubs.push(listen('ratings', F.query(F.collection(db, 'ratings'), F.orderBy('at', 'desc'), F.limit(300)), d => cleanRating(d.data(), d.id)));
 }
-function stopStaff() { staffGen++; unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], expenses: [], customers: [], coupons: [], gifts: [], employees: [], closes: [], dayCache: {}}); }
+function stopStaff() { staffGen++; unsubs.forEach(u => u()); unsubs = []; firstOrders = true; Object.assign(S, {plog: [], accounts: [], txns: [], porders: [], orders: [], purchases: [], expenses: [], customers: [], coupons: [], gifts: [], employees: [], closes: []}); }
 
 /* ---------- auth ---------- */
 let me = null; let meUnsub = null;
@@ -562,14 +586,15 @@ function render404() {
 }
 
 /* =================== CUSTOMER MENU =================== */
-async function fetchCoupon(c) {
+/* mine = the coupon of an order being edited: its use is already counted, so the limit and dates don't apply again. */
+async function fetchCoupon(c, mine) {
   const k = String(c || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!k) return null;
-  try { const d = await F.getDoc(F.doc(db, 'coupons', k)); const x = d.data(); if (!x || !x.active) return null; if (x.expires && x.expires < today()) return null; if (x.max && x.used >= x.max) return null; return {...x, code: k}; } catch (e) { return null; }
+  try { const d = await F.getDoc(F.doc(db, 'coupons', k)); const x = d.data(); if (x && mine) return {...x, code: k}; if (!x || !x.active) return null; if (x.expires && x.expires < today()) return null; if (x.max && x.used >= x.max) return null; return {...x, code: k}; } catch (e) { return null; }
 }
 
 async function fetchGift(c) {
   const k = String(c || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, ''); if (!k) return null;
-  try { const d = await F.getDoc(F.doc(db, 'gifts', k)); const x = d.data(); return x ? {...x, code: k} : null; } catch (e) { return null; }
+  try { const d = await F.getDoc(F.doc(db, 'gifts', k)); const x = d.data(); return x ? cleanGift(x, k) : null; } catch (e) { return null; }
 }
 
 const cartCount = () => cart.reduce((a, i) => a + i.qty, 0);
@@ -580,7 +605,7 @@ const omToday = () => new Date(Date.now() + tzOff()).toISOString().slice(0, 10);
 /* Stock: p.dq = quantity set by the owner at p.dqAt (missing = no limit, 0 = unavailable). Orders since then lower it. */
 const hasQty = p => p?.dq !== undefined && p?.dq !== null && p?.dq !== '';
 const soldSince = p => p?.sold?.at === p?.dqAt ? +p.sold.n || 0 : 0;
-const leftOf = p => hasQty(p) ? Math.max(0, +p.dq - soldSince(p)) : Infinity;
+const leftOf = p => hasQty(p) ? Math.max(0, +p.dq - soldSince(p)) + (!posMode && editing?.own?.[p.id] || 0) : Infinity;
 const isOut = p => !!p && (p.soldOut === omToday() || leftOf(p) <= 0);
 const OUT_TXT = 'غير متوفر';
 /* Staff screens count the orders since the quantity was set and write products/{id}.sold = {at: dqAt, n}, so the menu
@@ -657,13 +682,13 @@ function hoursHTML(st) {
 }
 
 /* ---------- «طلباتي»: the customer's orders, remembered on this phone only (no lookup by phone number) ---------- */
-const myList = () => { try { return JSON.parse(localStorage.getItem('lc.mine') || '[]').filter(x => x && x.id); } catch (e) { return []; } }; /* older versions also saved bare ids here */
+const myList = () => { try { return JSON.parse(localStorage.getItem('lc.mine') || '[]').filter(x => x && okId(x.id)); } catch (e) { return []; } }; /* older versions also saved bare ids here */
 function myAdd(id, no) { const l = myList(); if (l.some(x => x.id === id)) return; l.unshift({id, no, at: Date.now()}); try { localStorage.setItem('lc.mine', JSON.stringify(l.slice(0, 15))); } catch (e) {} }
 const myCache = {}; let myLoaded = false;
 const myActive = () => myList().filter(x => { const o = S.track[x.id] || myCache[x.id]; return o && ['new', 'preparing', 'ready'].includes(o.status); }).length;
 async function myLoad() {
   if (myLoaded) return; myLoaded = true;
-  await Promise.all(myList().map(x => F.getDoc(F.doc(db, 'orders', x.id)).then(d => { myCache[x.id] = d.exists() ? d.data() : null; }).catch(() => {})));
+  await Promise.all(myList().map(x => F.getDoc(F.doc(db, 'orders', x.id)).then(d => { myCache[x.id] = d.exists() ? cleanOrder(d.data(), x.id) : null; }).catch(() => {})));
   if (route() === 'menu') render(); if ($('#mylist')) myOrders(false);
 }
 function myOrders(fresh = true) {
@@ -864,7 +889,7 @@ function checkout() {
    <div class="row" style="flex-wrap:nowrap"><input class="in" name="code" value="${esc(cartMeta.coupon?.code || cartMeta.gift?.code || '')}" dir="ltr" placeholder="LOCAL10"><button type="button" class="btn" data-act="apply-code">تطبيق</button></div>`}
    ${t.couponBlocked ? `<p class="pill w">الكوبون يتطلب طلباً بقيمة ${omr(cartMeta.coupon.min)} ${cur()} أو أكثر</p>` : ''}
    ${posMode ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع</h3><div class="payopts" id="paySeg">${['cash', 'card'].map(p => `<button type="button" class="payopt ${posPay() === p ? 'on' : ''}" data-pay="${p}"><span class="box">${posPay() === p ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[p]}"></i>${PAY[p]}</button>`).join('')}</div>` : t.total > 0 ? `<h3 style="margin-top:6px"><i data-lucide="wallet"></i> طريقة الدفع <b class="req">*</b></h3><div class="payopts" id="cpaySeg">${custPays().map(p => `<button type="button" class="payopt ${curPay() === p ? 'on' : ''}" data-cpay="${p}"><span class="box">${curPay() === p ? '<i data-lucide="check"></i>' : ''}</span><i data-lucide="${PAY_IC[p]}"></i>${payLbl(p)}</button>`).join('')}</div>${curPay() === 'bank' ? bankBox() : ''}` : ''}
-   ${!posMode && LP.on && t.total > 0 && Math.floor(t.total * LP.rate) > 0 ? `<div class="pill ok" style="white-space:normal"><i data-lucide="star"></i> بهذا الطلب تجمع ${Math.floor(t.total * LP.rate)} نقطة ولاء على رقمك</div>` : ''}
+   ${!posMode && LP.on && t.total > 0 && ptsFor(t.total) > 0 ? `<div class="pill ok" style="white-space:normal"><i data-lucide="star"></i> بهذا الطلب تجمع ${ptsFor(t.total)} نقطة ولاء على رقمك</div>` : ''}
    <div class="tot"><div><span>المجموع</span>${money(t.sub)}</div>${t.disc ? `<div class="pill m" style="display:flex"><span>خصم ${esc(cartMeta.coupon.code)}</span><span>-${omr(t.disc)}</span></div>` : ''}${t.gu ? `<div style="color:var(--green-t)"><span>رصيد هدية ${esc(cartMeta.gift.code)}</span><span class="money">-${omr(t.gu)}</span></div>` : ''}
    <div class="g"><span>الإجمالي</span>${money(t.total)}</div><div class="mute small"><span>شامل ضريبة ${esc(S.settings.vat)}%</span></div></div>
    <button class="btn ${posMode ? 'pri' : 'acc'} block" style="min-height:56px;font-size:17px">${posMode ? '<i data-lucide="check"></i> تسجيل الطلب' : editing ? '<i data-lucide="check"></i> حفظ التعديل' : t.total > 0 && ck.cpay === 'online' ? '<i data-lucide="credit-card"></i> ادفع الآن' : (cartMeta.gift && t.total <= 0 ? '<i data-lucide="gift"></i> استلم هديتك' : '<i data-lucide="send"></i> أرسل الطلب')}</button>
@@ -930,7 +955,7 @@ async function placeOrder() {
   const over = cart.find(l => !giftShop && pidQty(l.pid) > leftOf(S.products.find(x => x.id === l.pid))); if (over) { toast(`باقي ${leftOf(S.products.find(x => x.id === over.pid))} بس من «${over.name}»، نقّص الكمية`); return; }
   const t = totals(); const pay = posMode ? posPay() : (t.total <= 0 ? 'gift' : curPay());
   const coupon = t.couponBlocked ? null : cartMeta.coupon;
-  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: (posMode ? posType() : curType()) === 'car' ? {color: ck.color, type: ck.type.trim(), plate: ck.plate.trim()} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
+  const o = mkOrder({items: cart.map(x => ({pid: x.pid, name: x.name, opts: x.opts || '', sel: x.sel || {}, price: x.price, cost: x.cost || 0, qty: x.qty})), car: (posMode ? posType() : curType()) === 'car' ? {color: ck.color, type: ck.type.trim().slice(0, 60), plate: ck.plate.trim().slice(0, 30)} : {}, pay, source: posMode ? 'pos' : 'qr', coupon, gift: cartMeta.gift, name: posMode ? ck.name.trim() : '', phone: posMode ? '' : ck.phone.trim(), note: ck.note.trim()});
   o.staffId = posMode && me ? me.id : ''; o.giftDone = false; o.paid = false; /* cash, card and bank stay unpaid until staff tap «استلمت المبلغ» or deliver the order */ if (!posMode && pay === 'bank') o.rcpt = true;
   if (posMode) { o.otype = posType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); }
   if (!posMode) { o.otype = curType(); if (o.otype === 'table') o.table = ck.table.trim().slice(0, 10); if (o.otype === 'delivery') { o.addr = ck.addr.trim().slice(0, 200); if (ck.loc) o.loc = ck.loc; } if (o.otype === 'car') { if (ck.eta === 0) o.arrived = Date.now(); else { const t = etaCalc(); if (t) o.eta = Math.round(t); } } }
@@ -946,10 +971,10 @@ async function placeOrder() {
     return;
   }
   try {
+    if (coupon && !(await fetchCoupon(coupon.code))) { cartMeta.coupon = null; checkout(); return toast('الكوبون ما عاد صالح، راجع المبلغ وأرسل الطلب مرة ثانية'); }
     const ref = F.doc(F.collection(db, 'orders'));
     await saveNew(ref, o);
     if (posMode) audit('إضافة', 'طلب #' + o.no + ' (كاشير)', o.total);
-    if (coupon) F.updateDoc(F.doc(db, 'coupons', coupon.code), {used: F.increment(1)}).catch(() => {});
     if (posMode && o.gift && o.giftUse) await useGift({...o, id: ref.id});
     if (posMode) ck.table = '';
     cart = []; cartMeta = {coupon: null, gift: null}; ck.note = ''; ck.eta = ''; ck.etaT = ''; receipt = ''; closeSheet();
@@ -1010,7 +1035,7 @@ async function payOnline(id) {
     const j = await postFn('/start', {id, back: location.href.split('#')[0], lang: LANG});
     if (j.paid) return toast('هذا الطلب مدفوع');
     stage = 'B'; await loadSB(j.script);
-    stage = 'C'; const done = async data => { toast('جاري التأكد من الدفع…'); for (let k = 0; k < 4; k++) { try { const v = await postFn('/verify', {id, data}); if (v.paid) return toast('تم الدفع بنجاح ✓'); } catch (e) {} await new Promise(r => setTimeout(r, 2500)); } toast('ما تأكد الدفع بعد. لو انخصم المبلغ، تواصل مع المقهى'); };
+    stage = 'C'; const done = async data => { toast('جاري التأكد من الدفع…'); for (let k = 0; k < 4; k++) { try { const v = await postFn('/verify', {id, data}); if (v.paid) return toast('تم الدفع بنجاح ✓'); if (v.why === 'cancelled') return toast('الطلب ملغي، والمبلغ بيرجع لك'); } catch (e) {} await new Promise(r => setTimeout(r, 2500)); } toast('ما تأكد الدفع بعد. لو انخصم المبلغ، تواصل مع المقهى'); };
     SmartBox.Checkout.configure = {...j.box, completeCallback: done, errorCallback: () => toast('ما تم الدفع، جرّب مرة ثانية'), cancelCallback: () => toast('ألغيت الدفع، طلبك ما يوصل للمقهى إلا بعد الدفع')};
     SmartBox.Checkout.showSmartBox();
   } catch (e) { console.warn('pay', e); toast(e.why === 'not set up' ? 'الدفع أونلاين غير مفعّل حالياً، اختر طريقة ثانية' : e.status === 409 ? 'تغيّرت الأسعار، عدّل طلبك ثم ادفع' : `تعذّر فتح صفحة الدفع، جرّب مرة ثانية (${stage}${e.status ? '-' + e.status : ''}${e.why && e.why !== 'failed' ? ' ' + e.why : ''})`); }
@@ -1018,8 +1043,9 @@ async function payOnline(id) {
 
 let trackUnsub = null, trackId = '';
 function renderTrack(id) {
+  if (!okId(id)) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
   if (!me && S.track[id]?.no) myAdd(id, S.track[id].no);
-  if (trackId !== id) { trackUnsub && trackUnsub(); trackId = id; S.track[id] = undefined; trackUnsub = F.onSnapshot(F.doc(db, 'orders', id), d => { S.track[id] = d.exists() ? {...d.data(), id} : null; if (route() === 'track-' + id) renderTrack(id); }, () => { S.track[id] = null; if (route() === 'track-' + id) renderTrack(id); }); }
+  if (trackId !== id) { trackUnsub && trackUnsub(); trackId = id; S.track[id] = undefined; trackUnsub = F.onSnapshot(F.doc(db, 'orders', id), d => { S.track[id] = d.exists() ? cleanOrder(d.data(), id) : null; if (route() === 'track-' + id) renderTrack(id); }, () => { S.track[id] = null; if (route() === 'track-' + id) renderTrack(id); }); }
   const o = S.track[id];
   if (o === undefined) return renderSplash();
   if (!o) { APP.html = `<div class="status"><div class="empty">لم نجد هذا الطلب</div><a class="btn pri" href="#menu">العودة للمنيو</a></div>`; return; }
@@ -1032,7 +1058,7 @@ function renderTrack(id) {
   <div class="card pad steps">${st.map((s, k) => `<div class="step ${k < i || o.status === 'delivered' ? 'done' : k === i ? 'now' : ''}"><span class="dot"><i data-lucide="${s[2]}"></i></span><div><b>${s[0]}</b><div class="mute small">${k === 0 ? fmtTime(o.at) : ''}</div></div></div>`).join('')}</div>
   ${otypeOf(o) === 'table' ? `<div class="card pad car"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="card pad car"><i data-lucide="bike"></i><div class="sp"><b>توصيل إلى</b><div class="small">${esc(o.addr || '')}</div></div></div>` : o.car?.type || o.car?.plate ? `<div class="card pad car"><span class="cdot" style="background:${(CAR_COLORS.find(c => c[0] === o.car.color) || [, '#ccc'])[1]}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b>${o.car.plate ? ` <span class="plate">${esc(o.car.plate)}</span>` : ''}</div><i data-lucide="car"></i></div>` : ''}
   <div class="card pad"><ul style="margin:0;padding:0;list-style:none;display:grid;gap:6px">${o.items.map(l => `<li class="row"><b>${l.qty}×</b><span class="sp">${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span>${money(l.qty * l.price)}</li>`).join('')}</ul><div class="tot" style="margin-top:12px"><div class="g" style="border:0;margin:0;padding:0"><span>${o.paid || o.pay === 'bank' ? 'المدفوع' : o.pay === 'online' ? 'المطلوب' : 'المطلوب عند الاستلام'}</span>${money(o.total)}</div></div></div>
-  ${o.pts ? `<div class="pill ok" style="margin:auto"><i data-lucide="star"></i> كسبت ${o.pts} نقطة ولاء${LP.on && ptsBal[o.id + ':' + o.pts] != null ? `، ورصيدك الحالي ${ptsBal[o.id + ':' + o.pts]} نقطة` : ''}</div>` : LP.on && !o.ptsDone && o.status !== 'cancelled' && !o.giftFor && Math.floor((o.total + (o.giftUse || 0)) * LP.rate) > 0 ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="star"></i> تجمع ${Math.floor((o.total + (o.giftUse || 0)) * LP.rate)} نقطة ولاء أول ما تستلم طلبك</div>` : ''}
+  ${o.pts ? `<div class="pill ok" style="margin:auto"><i data-lucide="star"></i> كسبت ${o.pts} نقطة ولاء${LP.on && ptsBal[o.id + ':' + o.pts] != null ? `، ورصيدك الحالي ${ptsBal[o.id + ':' + o.pts]} نقطة` : ''}</div>` : LP.on && !o.ptsDone && o.status !== 'cancelled' && !o.giftFor && ptsFor(amt(o)) > 0 ? `<div class="pill ok" style="margin:auto;white-space:normal"><i data-lucide="star"></i> تجمع ${ptsFor(amt(o))} نقطة ولاء أول ما تستلم طلبك</div>` : ''}
   ${canEdit(o) ? `<button class="btn acc block" data-act="edit-order" data-id="${o.id}" style="min-height:52px"><i data-lucide="pencil"></i> عدّل طلبك</button><p class="mute small" style="text-align:center;margin:-4px 0 0">تقدر تعدّل لين ما نبدأ التحضير</p>` : ''}
   ${o.status === 'delivered' && !o.giftFor ? rateBox(o) : ''}
   ${o.status === 'new' && o.source === 'qr' && !o.giftFor ? `<button class="btn block" data-act="cancel-mine" data-id="${o.id}" style="color:#b3121f"><i data-lucide="x"></i> إلغاء الطلب</button>` : ''}
@@ -1121,9 +1147,10 @@ const canEdit = o => o.status === 'new' && o.source === 'qr' && !o.paid && !o.gi
 /* Put the order back in the cart so the customer can change it before preparing starts. */
 async function editOrder(id) {
   const o = S.track[id]; if (!o || !canEdit(o)) return toast('بدأ تحضير طلبك، ما يمكن تعديله الحين');
+  editing = {id, no: o.no, eta: o.arrived ? 0 : o.eta || 0, own: {}}; o.items.forEach(i => editing.own[i.pid] = (editing.own[i.pid] || 0) + i.qty); /* these pieces are already this customer's */
   cart = []; o.items.forEach(i => { const p = S.products.find(x => x.id === i.pid); const sel = i.sel || {};
     if (p) addLine(p, Object.keys(sel).length ? sel : defSel(p), i.qty); else cart.push({key: i.pid + '|' + JSON.stringify(sel), pid: i.pid, name: i.name, opts: i.opts || '', sel, price: i.price, cost: i.cost || 0, qty: i.qty}); });
-  cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon) : null, gift: null}; posMode = false; editing = {id, no: o.no, eta: o.arrived ? 0 : o.eta || 0}; ck.eta = ''; ck.etaT = '';
+  cartMeta = {coupon: o.coupon ? await fetchCoupon(o.coupon, true) : null, gift: null}; posMode = false; ck.eta = ''; ck.etaT = '';
   Object.assign(ck, {phone: o.phone || ck.phone, color: o.car?.color || ck.color, type: o.car?.type || '', plate: o.car?.plate || '', note: o.note || ''}); if (CPAY[o.pay]) ck.cpay = o.pay; receipt = o.receipt || (o.rcpt ? await receiptOf(o) : ''); ck.otype = otypeOf(o); ck.table = o.table || ''; ck.addr = o.addr || ck.addr; ck.loc = o.loc || '';
   go('menu'); toast('أضف أو شيل الأصناف، وبعدها اضغط «احفظ التعديل»');
 }
@@ -1141,7 +1168,7 @@ const giftUsed = g => g.status === 'active' && (g.balance < g.amount || S.orders
 const giftFrom = g => { if (g.from) return g.from; const o = S.orders.find(x => x.giftFor === g.code); return o ? [o.name, o.phone].filter(Boolean).join(' · ') : '—'; };
 const giftWhat = g => g.items?.length ? g.items.map(i => i.qty + '× ' + i.name).join('، ') : `رصيد ${omr(g.amount)} ${cur()}`;
 const giftState = g => g.status === 'refunded' ? ['مسترجعة', 'g'] : g.status === 'pending' ? ['بانتظار الدفع', 'w'] : !giftUsed(g) ? ['مدفوعة · لم تُستلم بعد', 'ok'] : ['مدفوعة · تم استلامها', 'm'];
-async function giftOrderOf(gc) { return S.orders.find(o => o.giftFor === gc) || (await F.getDocs(F.query(F.collection(db, 'orders'), F.where('giftFor', '==', gc)))).docs.map(d => ({...d.data(), id: d.id}))[0]; }
+async function giftOrderOf(gc) { return S.orders.find(o => o.giftFor === gc) || (await F.getDocs(F.query(F.collection(db, 'orders'), F.where('giftFor', '==', gc)))).docs.map(d => cleanOrder(d.data(), d.id))[0]; }
 function giftEdit(gc) {
   const g = S.gifts.find(x => x.code === gc); if (!g) return;
   const used = giftUsed(g);
@@ -1324,7 +1351,7 @@ const giftPayOf = c => { try { return JSON.parse(localStorage.getItem('lc.giftOr
 const myGift = c => { try { return JSON.parse(localStorage.getItem('lc.gifts') || '[]').includes(c); } catch (e) { return false; } };
 function renderGift(c) {
   c = String(c).toUpperCase();
-  if (giftId !== c) { giftUnsub && giftUnsub(); giftId = c; giftDoc = undefined; giftUnsub = F.onSnapshot(F.doc(db, 'gifts', c), d => { giftDoc = d.exists() ? {...d.data(), code: c} : null; if (route().toUpperCase() === 'GIFT-' + c) renderGift(c); }, () => { giftDoc = null; if (route().toUpperCase() === 'GIFT-' + c) renderGift(c); }); }
+  if (giftId !== c) { giftUnsub && giftUnsub(); giftId = c; giftDoc = undefined; giftUnsub = F.onSnapshot(F.doc(db, 'gifts', c), d => { giftDoc = d.exists() ? cleanGift(d.data(), c) : null; if (route().toUpperCase() === 'GIFT-' + c) renderGift(c); }, () => { giftDoc = null; if (route().toUpperCase() === 'GIFT-' + c) renderGift(c); }); }
   const g = giftDoc; if (g === undefined) return renderSplash();
   const sender = myGift(c); const pending = g && g.status === 'pending';
   const url = baseURL() + '#gift-' + c;
@@ -1417,7 +1444,7 @@ const valid = o => o.status !== 'cancelled' && !o.giftFor && !waitPay(o); /* an 
 const amt = o => o.total + (o.giftUse || 0);
 function stats(days) {
   const os = S.orders.filter(o => valid(o) && inRange(o.at, days));
-  const prev = S.orders.filter(o => valid(o) && inRange(o.at, days * 2) && !inRange(o.at, days));
+  const prev = (rangeOrders(daysAgo(days * 2 - 1), daysAgo(days)) || []).filter(valid); /* 30 days back needs orders older than the live list */
   const sum = a => a.reduce((x, o) => x + o.total + (o.giftUse || 0), 0);
   const sales = sum(os), ps = sum(prev);
   const vat = os.reduce((x, o) => x + o.vat, 0);
@@ -1455,7 +1482,7 @@ function vDashboard() {
 function drawChart() {
   const box = $('#chart'); if (!box) return;
   let pts;
-  if (period === 1) { const h = Array(24).fill(0); S.orders.filter(o => valid(o) && dayKey(o.at) === today()).forEach(o => h[new Date(o.at + tzOff()).getUTCHours()] += amt(o)); pts = h.slice(6, 24).map((v, i) => [String(i + 6), v]); }
+  if (period === 1) { const h = Array(24).fill(0); S.orders.filter(o => valid(o) && dayKey(o.at) === today()).forEach(o => h[new Date(o.at + tzOff()).getUTCHours()] += amt(o)); const h0 = Math.min(6, h.findIndex(v => v > 0) < 0 ? 6 : h.findIndex(v => v > 0)); pts = h.slice(h0).map((v, i) => [String(i + h0), v]); } /* from 6 AM, or earlier when there were sales after midnight */
   else { pts = []; for (let d = period - 1; d >= 0; d--) { const k = daysAgo(d); const x = new Date(k + 'T12:00:00Z'); pts.push([period > 7 ? String(x.getUTCDate()) : x.toLocaleDateString(LOC(), {weekday: 'short', timeZone: 'UTC'}), S.orders.filter(o => valid(o) && dayKey(o.at) === k).reduce((a, o) => a + amt(o), 0)]); } }
   const draw = () => {
     const W = box.clientWidth, H = box.clientHeight; if (!W) return;
@@ -1484,7 +1511,7 @@ function invForm(id) {
   const body = () => { const t = calc(); return `${sh((['delivered', 'cancelled'].includes(o.status) ? 'تعديل فاتورة ' : 'تعديل الطلب ') + o.no)}<form id="invf" class="sec" novalidate>
   <div class="lines">${lines.map((l, i) => `<div class="line"><div class="sp"><b>${esc(l.name)}</b>${l.opts ? `<div class="mute small">${esc(l.opts)}</div>` : ''}</div><input class="in" style="width:84px" inputmode="decimal" dir="ltr" data-lp="${i}" value="${omr(l.price)}" aria-label="السعر"><span class="qty"><button type="button" class="btn" data-lq="${i}" data-d="1" aria-label="زيادة"><i data-lucide="plus"></i></button><b>${l.qty}</b><button type="button" class="btn" data-lq="${i}" data-d="-1" aria-label="نقص"><i data-lucide="minus"></i></button></span></div>`).join('') || '<div class="empty">لا أصناف</div>'}</div>
   <label class="f">إضافة صنف<select class="in" id="invAdd"><option value="">اختر صنف…</option>${S.products.map(p => `<option value="${p.id}">${esc(p.name)} · ${omr(p.price)}</option>`).join('')}</select></label>
-  <div class="grid2"><label class="f">رقم الهاتف<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(o.phone || '')}"></label><label class="f">طريقة الدفع<select class="in" name="pay">${['cash', 'card', 'bank', 'online', 'atcar'].concat(o.pay === 'gift' ? ['gift'] : []).map(k => `<option value="${k}" ${o.pay === k ? 'selected' : ''}>${PAY[k]}</option>`).join('')}</select></label></div>
+  <div class="grid2"><label class="f">رقم الهاتف<input class="in" name="phone" dir="ltr" inputmode="tel" value="${esc(o.phone || '')}"></label><label class="f">طريقة الدفع<select class="in" name="pay">${['cash', 'card', 'bank', 'online', 'atcar'].filter(k => k !== 'online' || o.pay === 'online' || o.paid).concat(o.pay === 'gift' ? ['gift'] : []).map(k => `<option value="${k}" ${o.pay === k ? 'selected' : ''}>${PAY[k]}</option>`).join('')}</select></label></div>
   <div class="grid2"><label class="f">الخصم (${cur()})<input class="in" name="disc" inputmode="decimal" dir="ltr" value="${omr(disc)}"></label><label class="f">ملاحظة<input class="in" name="note" value="${esc(o.note || '')}"></label></div>
   <div class="tot"><div><span>المجموع</span>${money(t.sub)}</div>${t.disc ? `<div><span>الخصم</span>-${omr(t.disc)}</div>` : ''}${t.giftUse ? `<div><span>مدفوع بهدية</span>-${omr(t.giftUse)}</div>` : ''}<div class="g"><span>الإجمالي</span>${money(t.total)}</div></div>
   <button class="btn pri block"><i data-lucide="check"></i> حفظ التعديل</button></form>`; };
@@ -1563,10 +1590,16 @@ function expected(o) {
   for (const l of o.items || []) { const p = S.products.find(x => x.id === l.pid); if (!p) return S.products.length ? -1 : null; /* unknown item: flag it */ if (!Number.isInteger(+l.qty) || +l.qty < 1 || +l.qty > 99) return -1; /* 0.5 or -2 cups: flag it */ const sel = defSel(p); Object.assign(sel, l.sel || {}); sub += priceWith(p, sel) * l.qty; }
   return sub;
 }
+/* The name and options are what the barista reads, the item id and choices are what sets the price: they must say the same thing
+   (a changed phone could send water's id and price under the name «لاتيه»). */
+const labelSet = t => String(t || '').split(' · ').sort().join(' · ');
+const oddLine = l => { const p = S.products.find(x => x.id === l.pid); if (!p) return false; /* unknown items are flagged by expected() */
+  return p.name !== l.name || labelSet(l.opts) !== labelSet(optLabel(l.sel)) || Object.entries(l.sel).some(([k, v]) => OPT[k] && (OPT[k].own !== p.id || (Array.isArray(v) && (!OPT[k].multi || new Set(v.map(Number)).size !== v.length)))); };
 function orderCard(o) {
   const ex = o.source === 'qr' && !o.giftFor ? expected(o) : null;
   /* A customer's phone works out the prices; check them here: item prices, and total = items − discount − gift. */
   const bad = o.source === 'qr' && !o.giftFor && ((ex != null && Math.abs(ex - o.sub) > 0.01) || Math.abs((+o.sub || 0) - (+o.disc || 0) - (+o.giftUse || 0) - (+o.total || 0)) > 0.01 || ((+o.disc || 0) > 0.0005 && !o.coupon));
+  const odd = o.source === 'qr' && !o.giftFor && trackLive(o) && o.items.some(oddLine);
   const col = (CAR_COLORS.find(c => c[0] === o.car?.color) || [, 'transparent'])[1];
   const next = {new: ['preparing', 'ابدأ التحضير', 'coffee'], preparing: ['ready', 'جاهز، في الطريق', 'car'], ready: ['delivered', 'تم التسليم', 'check']}[o.status];
   const msg = o.status === 'new' ? fill(S.settings.msgNew, o) : fill(S.settings.msgReady, o);
@@ -1575,7 +1608,7 @@ function orderCard(o) {
   const late = isLate(o);
   return `<article class="card ord ${o.status}${o.giftFor || o.gift ? ' isgift' : ''}${late ? ' late' : ''}"><div class="row"><span class="no num">#${o.no}</span>${otypeOf(o) ? `<span class="pill g ot-${otypeOf(o)}"><i data-lucide="${OTYPE[otypeOf(o)][1]}"></i> ${OSHORT[otypeOf(o)]}${otypeOf(o) === 'table' && o.table ? ' ' + esc(o.table) : ''}</span>` : ''}${o.giftFor || o.gift ? '<span class="pill m"><i data-lucide="gift"></i> هدية</span>' : ''}${o.edited && o.status === 'new' ? '<span class="pill w"><i data-lucide="pencil"></i> معدّل</span>' : ''}${o.arrived && ['new', 'preparing', 'ready'].includes(o.status) ? `<span class="pill arrived"><i data-lucide="map-pin"></i> وصل ${fmtTime(o.arrived)}</span>` : ''}${!o.arrived && o.eta && otypeOf(o) === 'car' && ['new', 'preparing', 'ready'].includes(o.status) ? etaPill(o.eta) : ''}<span class="sp"></span>${late ? `<span class="pill late"><i data-lucide="clock"></i> متأخر ${Math.floor((Date.now() - o.at) / 60000)} د</span>` : ''}<span class="pill ${STATUS[o.status][1]}">${STATUS[o.status][0]}</span></div><div class="ordtime mute small" title="${esc(fmtDT(o.at))}"><i data-lucide="clock"></i> ${fmtTime(o.at)} · ${ago(o.at)}</div>
   ${o.giftFor && !o.car?.type && !o.car?.plate ? '' : otypeOf(o) === 'table' ? `<div class="car otbox"><i data-lucide="armchair"></i><b class="sp">طاولة رقم ${esc(o.table || '?')}</b></div>` : otypeOf(o) === 'delivery' ? `<div class="car otbox"><i data-lucide="bike"></i><div class="sp"><b>توصيل خارجي</b><div class="small">${esc(o.addr || '')}</div></div>${o.loc ? `<a class="btn sm" href="https://maps.google.com/?q=${esc(o.loc)}" target="_blank" rel="noopener"><i data-lucide="map-pin"></i> الخريطة</a>` : ''}</div>` : o.car?.type || o.car?.plate ? `<div class="car"><span class="cdot" style="background:${col}"></span><div class="sp"><b>${esc([o.car.color, o.car.type].filter(Boolean).join(' '))}</b></div>${o.car.plate ? `<span class="plate">${esc(o.car.plate)}</span>` : ''}</div>` : '<div class="car"><i data-lucide="store"></i><b class="sp">استلام من الكاونتر</b></div>'}
-  ${gban}${o.payIssue && !o.paid ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> ${esc(o.payIssue)}</div>` : ''}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}
+  ${gban}${o.payIssue && !o.paid ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> ${esc(o.payIssue)}</div>` : ''}${bad && !o.giftFor ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: سعر الطلب (${omr(o.sub)}) لا يطابق المنيو (${omr(ex)}). تأكد قبل التحصيل.</div>` : ''}${odd ? `<div class="pill m" style="white-space:normal"><i data-lucide="triangle-alert"></i> انتبه: اسم الصنف أو خياراته ما يطابق المنيو. تأكد من الزبون قبل التحضير.</div>` : ''}
   <ul>${o.items.map(l => `<li><b>${l.qty}×</b><span>${esc(l.name)}${l.opts ? ` <small class="mute">${esc(l.opts)}</small>` : ''}</span></li>`).join('')}</ul>${o.note ? `<div class="pill w" style="white-space:normal">${esc(o.note)}</div>` : ''}
   <div class="row small mute"><i data-lucide="user"></i>${o.name ? esc(o.name) + ' ' : o.phone ? '' : 'زبون'}${o.phone ? `<span dir="ltr">${esc(o.phone)}</span>` : ''}<span class="sp"></span>${(o.paid || (o.pay === 'gift' && !(o.total > 0))) && !o.gift ? '<span class="pill ok" style="font-size:12px"><i data-lucide="check"></i> مدفوع</span> ' : needPay(o) ? '<span class="pill" style="font-size:12px;background:#fde8e6;color:#b42318">غير مدفوع</span> ' : ''}${PAY[o.pay]} · ${money(o.total)}</div>${needPay(o) && o.status !== 'cancelled' ? `<button class="btn block" data-act="got-pay" data-id="${o.id}"><i data-lucide="${PAY_IC[o.pay] || 'banknote'}"></i> ${o.pay === 'bank' ? 'تأكدت من التحويل' : 'استلمت المبلغ'} ${money(o.total)}</button>` : ''}${o.receipt || o.rcpt ? `<button class="btn block" data-act="receipt" data-id="${o.id}"><i data-lucide="receipt"></i> إيصال التحويل</button>` : ''}
   ${o.giftFor && !o.paid && o.status !== 'cancelled' ? `<button class="btn acc block" data-act="gift-activate" data-oid="${o.id}"><i data-lucide="gift"></i> استلمت ${omr(o.total)} ${cur()}، فعّل الهدية</button>` : ''}
@@ -1588,10 +1621,11 @@ let salesDay = today();
 /* Orders between two days (inclusive). The last 35 days are live; older ranges are fetched once. */
 const RECENT = () => dayStart(today()) - 35 * 864e5;
 function rangeOrders(from, to) {
-  const a = from ? dayStart(from) : 0, b = dayStart(to || today()) + 864e5;
-  if (a >= RECENT()) return S.orders.filter(o => o.at >= a && o.at < b);
-  const k = a + '|' + b; if (!(k in S.rangeCache)) { S.rangeCache[k] = null; F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', b))).then(sn => { S.rangeCache[k] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(e => { delete S.rangeCache[k]; fail(e); }); }
-  return S.rangeCache[k];
+  const a = from ? dayStart(from) : 0, end = dayStart(to || today()) + 864e5, cut = RECENT();
+  const live = S.orders.filter(o => o.at >= Math.max(a, cut) && o.at < end); if (a >= cut) return live;
+  const b = Math.min(end, cut); /* only the old part is fetched and kept; the last 35 days always come from the live list */
+  const k = a + '|' + b; if (!(k in S.rangeCache)) { S.rangeCache[k] = null; F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', b))).then(sn => { S.rangeCache[k] = orderDocs(sn); render(); }).catch(e => { delete S.rangeCache[k]; fail(e); }); }
+  return S.rangeCache[k] && S.rangeCache[k].concat(live);
 }
 const monthStart = () => today().slice(0, 8) + '01';
 const daysAgo = n => dayKey(Date.now() - n * 864e5);
@@ -1601,12 +1635,6 @@ const rangeBar = (st, id) => `<div class="row rbar" id="${id}" style="gap:8px;ma
 function bindRange(id, st, cb = render) { const bar = $('#' + id); if (!bar) return;
   bar.onclick = e => { const b = e.target.closest('[data-rk]'); if (!b) return; const [f, t] = RANGES.find(x => x[0] === b.dataset.rk)[2](); Object.assign(st, {preset: b.dataset.rk, from: f, to: t, page: 1}); cb(); };
   bar.onchange = e => { const k = e.target.dataset.rf; if (!k) return; st[k] = e.target.value || (k === 'to' ? today() : ''); st.preset = ''; st.page = 1; cb(); }; }
-function dayOrders(day) {
-  const since = new Date(dayStart(today()) - 35 * 864e5);
-  if (new Date(day + 'T12:00') >= since) return S.orders.filter(o => dayKey(o.at) === day);
-  if (!(day in S.dayCache)) { S.dayCache[day] = null; const a = dayStart(day); F.getDocs(F.query(F.collection(db, 'orders'), F.where('at', '>=', a), F.where('at', '<', a + 864e5))).then(sn => { S.dayCache[day] = sn.docs.map(d => ({...d.data(), id: d.id})); render(); }).catch(fail); }
-  return S.dayCache[day] || [];
-}
 function vSales() {
   const got = rangeOrders(inv.from, inv.to); if (got === null) return PH('فواتير المبيعات') + rangeBar(inv, 'invR') + '<div class="card empty">جاري تحميل الفواتير…</div>';
   const qq = inv.q.trim(); const os = got.filter(o => !waitPay(o)).filter(o => !qq || String(o.no) === qq.replace('#', '') || (o.phone || '').includes(qq) || (o.name || '').includes(qq)).sort((a, b) => b.at - a.at);
@@ -1626,19 +1654,22 @@ function vSales() {
   ${S.closes.length ? `<div class="card" style="margin-top:14px"><div class="pad"><h3>سجل الإقفال اليومي</h3></div><div class="scroll"><table class="tbl stack"><thead><tr><th>اليوم</th><th>بواسطة</th><th class="n">الطلبات</th><th class="n">نقدي</th><th class="n">شبكة</th><th class="n">أونلاين</th><th class="n">الإجمالي</th></tr></thead><tbody>${S.closes.slice().reverse().map(c => `<tr><td>${esc(c.date)}</td><td>${esc(c.by)}</td><td class="n">${c.count}</td><td class="n">${omr(c.cash)}</td><td class="n">${omr(c.card)}</td><td class="n">${omr(c.online)}</td><td class="n"><b>${omr(c.total)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
 }
 function closeDay() {
-  const all = dayOrders(salesDay); const v = all.filter(valid); const by = k => v.filter(o => o.pay === k).reduce((a, o) => a + o.total, 0);
+  const all = rangeOrders(salesDay, salesDay);
+  if (!all) { sheet(`${sh('إقفال يوم ' + esc(salesDay))}<div class="sec" id="closeWait"><div class="empty">جاري تحميل الفواتير…</div></div>`); setTimeout(() => { if ($('#closeWait')) closeDay(); }, 1000); return; } /* never close a day before its invoices arrive */
+  const v = all.filter(valid); const by = k => r3(v.filter(o => o.pay === k).reduce((a, o) => a + o.total, 0));
   const gbo = all.filter(o => o.giftFor && o.paid && o.status !== 'cancelled'); const gb = gbo.reduce((a, o) => a + o.total, 0);
   const gbCash = gbo.filter(o => o.pay === 'cash' || o.pay === 'atcar').reduce((a, o) => a + o.total, 0), gbBank = r3(gb - gbCash); /* gift cards paid by transfer or online go to the bank, not the drawer */
   const unp = v.filter(needPay);
-  const c = {date: salesDay, by: me.name, at: Date.now(), count: v.length, cash: by('cash'), card: by('card'), bank: by('bank'), online: by('online'), atcar: by('atcar'), gift: v.reduce((a, o) => a + (o.giftUse || 0), 0), giftCards: gb, gbCash: r3(gbCash), gbBank, total: v.reduce((a, o) => a + amt(o), 0)};
+  const c = {date: salesDay, by: me.name, at: Date.now(), count: v.length, cash: by('cash'), card: by('card'), bank: by('bank'), online: by('online'), atcar: by('atcar'), gift: r3(v.reduce((a, o) => a + (o.giftUse || 0), 0)), giftCards: r3(gb), gbCash: r3(gbCash), gbBank, total: r3(v.reduce((a, o) => a + amt(o), 0))};
   sheet(`${sh('إقفال يوم ' + esc(salesDay))}<div class="sec"><label class="f">اليوم<input type="date" class="in" id="closeDayD" value="${salesDay}" max="${today()}"></label>${S.closes.find(x => x.date === salesDay) ? '<div class="pill w" style="white-space:normal"><i data-lucide="lock"></i> هذا اليوم مُقفل من قبل، الإقفال من جديد يحدّث الأرقام</div>' : ''}<div class="tot"><div><span>عدد الطلبات</span><b>${c.count}</b></div><div><span>نقدي (يجب أن يكون في الدرج)</span>${money(c.cash)}</div><div><span>شبكة</span>${money(c.card)}</div>${c.bank ? `<div><span>تحويل بنكي</span>${money(c.bank)}</div>` : ''}<div><span>أونلاين</span>${money(c.online)}</div><div><span>عند الاستلام</span>${money(c.atcar)}</div><div><span>مدفوع بالهدايا</span>${money(c.gift)}</div><div class="g"><span>الإجمالي</span>${money(c.total)}</div>${c.giftCards ? `<div><span>+ مبالغ بطاقات هدايا مستلمة (في قسم الهدايا)</span>${money(c.giftCards)}</div>` : ''}</div>${unp.length ? `<div class="pill" style="white-space:normal;background:#fde8e6;color:#b42318"><i data-lucide="triangle-alert"></i> فيه ${unp.length} طلب «غير مدفوع» بعد بمبلغ ${omr(unp.reduce((a, o) => a + o.total, 0))} ${cur()}. تأكد منها قبل الإقفال</div>` : ''}
   <label class="f">النقد الفعلي في الدرج<input class="in" id="cashCount" inputmode="decimal" value="${omr(c.cash)}" dir="ltr"></label>
   ${S.accounts.length ? `<div class="grid2"><label class="f">النقد يروح إلى<select class="in" id="cashAcc">${accOpts('cash')}</select></label><label class="f">الشبكة والتحويل والأونلاين تروح إلى<select class="in" id="bankAcc">${accOpts('bank')}</select></label></div>` : ''}<button class="btn acc block" id="doClose"><i data-lucide="lock"></i> تأكيد الإقفال</button></div>`, el => {
     $('#closeDayD', el).onchange = e => { salesDay = e.target.value || today(); closeDay(); };
-    $('#doClose', el).onclick = () => { c.counted = +$('#cashCount', el).value || 0; c.diff = c.counted - c.cash; put('closes', c.date, c);
+    $('#doClose', el).onclick = () => { c.counted = +$('#cashCount', el).value || 0; c.diff = r3(c.counted - c.cash); put('closes', c.date, c);
       const ca = $('#cashAcc', el)?.value, ba = $('#bankAcc', el)?.value, at = Date.now();
-      if (ca && c.counted + gbCash) put('txns', 'close-' + c.date + '-cash', {at, acc: ca, amount: +(c.counted + gbCash).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (نقدي${gbCash ? ' + بطاقات هدايا' : ''})`, by: me.name});
-      if (ba && c.card + c.bank + c.online + gbBank) put('txns', 'close-' + c.date + '-bank', {at, acc: ba, amount: +(c.card + c.bank + c.online + gbBank).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (شبكة وتحويل وأونلاين${gbBank ? ' + بطاقات هدايا' : ''})`, by: me.name}); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
+      const had = k => S.txns.some(t => t.id === 'close-' + c.date + k); /* closing again with zero must also correct the earlier movement */
+      if (ca && (c.counted + gbCash || had('-cash'))) put('txns', 'close-' + c.date + '-cash', {at, acc: ca, amount: +(c.counted + gbCash).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (نقدي${gbCash ? ' + بطاقات هدايا' : ''})`, by: me.name});
+      if (ba && (c.card + c.bank + c.online + gbBank || had('-bank'))) put('txns', 'close-' + c.date + '-bank', {at, acc: ba, amount: +(c.card + c.bank + c.online + gbBank).toFixed(3), kind: 'close', note: `إقفال يوم ${c.date} (شبكة وتحويل وأونلاين${gbBank ? ' + بطاقات هدايا' : ''})`, by: me.name}); closeSheet(); toast(c.diff ? `تم الإقفال · فرق النقد ${omr(c.diff)}` : 'تم إقفال اليوم'); render(); };
   });
 }
 /* ---------- reports ---------- */
@@ -1872,7 +1903,7 @@ function expForm(id) {
   });
 }
 function vPurchases() {
-  const m = new Date(); const mk = `${m.getFullYear()}-${pad(m.getMonth() + 1)}`;
+  const mk = today().slice(0, 7);
   const list = S.purchases.slice().sort((a, b) => b.at - a.at);
   const month = list.filter(p => dayKey(p.at).startsWith(mk)); const mt = month.reduce((a, p) => a + +p.amount, 0);
   const byCat = {}; month.forEach(p => byCat[p.cat] = (byCat[p.cat] || 0) + +p.amount);
@@ -1891,7 +1922,7 @@ function purForm(id, preset = {}) {
   <label class="chk"><input type="checkbox" name="vat" ${p.vat ? 'checked' : ''}> الفاتورة تشمل ضريبة ${esc(S.settings.vat)}%</label>
   <label class="f">الدفع من<select class="in" name="acc"><option value="">لم يُدفع بعد (آجل)</option>${S.accounts.filter(a => a.active !== false).map(a => `<option value="${a.id}" ${a.id === p.acc ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
   <div class="row"><button class="btn pri sp"><i data-lucide="check"></i> حفظ</button>${id ? '<button type="button" class="btn" data-del-pur="' + id + '"><i data-lucide="trash-2"></i></button>' : ''}</div></form>`, el => {
-    $('#pf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const amt = parseFloat(d.amount); if (!d.supplier.trim() || !(amt > 0)) return toast('اكتب المورد والمبلغ');
+    $('#pf', el).onsubmit = e => { e.preventDefault(); const d = Object.fromEntries(new FormData(e.target)); const amt = +parseFloat(String(d.amount).replace(/[^\d.]/g, '')).toFixed(3); if (!d.supplier.trim() || !(amt > 0)) return toast('اكتب المورد والمبلغ');
       const rec = {at: new Date(d.date + 'T12:00').getTime(), supplier: d.supplier.trim(), desc: d.desc.trim(), cat: d.cat, amount: amt, vat: !!d.vat, acc: d.acc || '', poId: p.poId || ''};
       const pid = p.id || uid(); put('purchases', pid, rec);
       if (rec.acc) put('txns', 'pur-' + pid, {at: rec.at, acc: rec.acc, amount: -amt, kind: 'purchase', note: `فاتورة شراء: ${rec.supplier}${rec.desc ? ' · ' + rec.desc : ''}`, by: me.name}); else if (p.acc) remove('txns', 'pur-' + pid);
@@ -2032,10 +2063,12 @@ function syncNoPts() {
 }
 /* One award per order: the history line's id comes from the order, and the rules let a line be created but never
    rewritten, so a second press (or a second device) is refused as a whole and adds nothing. */
+/* Points for an amount. Rounded first: 1.150 × 100 is 114.99999999999999 on a computer and would lose a point. */
+const ptsFor = v => Math.floor(r3(v * LP.rate));
 async function earnPoints(o) {
   const k = phoneIntl(o.phone); if (!LP.on || o.giftFor || o.ptsDone || k.length < 11 || o.status === 'cancelled') return;
   if (isStaffPhone(k)) { F.updateDoc(F.doc(db, 'orders', o.id), {ptsDone: true, pts: 0}).catch(e => console.warn('points', e.code)); return; }
-  const n = Math.floor(amt(o) * LP.rate); if (n <= 0) return;
+  const n = ptsFor(amt(o)); if (n <= 0) return;
   try { const b = F.writeBatch(db); b.set(F.doc(db, 'customers', k), {...(o.name ? {name: o.name} : {}), phone: o.phone, points: F.increment(n), earned: F.increment(n), last: Date.now()}, {merge: true});
     b.update(F.doc(db, 'orders', o.id), {ptsDone: true, pts: n}); b.set(F.doc(db, 'plog', 'earn-' + o.id), {cust: k, at: Date.now(), pts: n, kind: 'earn', note: `طلب رقم ${o.no}`, by: me?.name || ''}); await b.commit(); } catch (e) { console.warn('points', e.code); }
 }
@@ -2375,7 +2408,7 @@ function resetAll() {
   sheet(`${sh('تصفير البيانات')}<form id="rstf" class="sec" novalidate><p style="margin:0">هذا بيحذف <b>كل</b> الطلبات والفواتير والمشتريات والمصاريف وحركات الخزائن والإقفالات والتقييمات وبطاقات الهدايا، ويرجّع نقاط العملاء وأرصدة الخزائن وكميات الأصناف للصفر. <b>ما يمكن التراجع عنه.</b></p><label class="f"><span>اكتب كلمة <b>صفّر</b> عشان تأكد</span><input class="in" name="w" autocomplete="off"></label><div class="row"><button type="button" class="btn sp" data-close>تراجع</button><button class="btn sp rst-btn" id="rstGo"><i data-lucide="rotate-ccw"></i> صفّر الحين</button></div></form>`, el => {
     $('#rstf', el).onsubmit = async e => { e.preventDefault(); if (e.target.w.value.trim().replace(/ّ/g, '') !== 'صفر') return toast('اكتب كلمة صفّر بالضبط');
       const b = $('#rstGo', el); b.disabled = true; b.textContent = 'جاري التصفير…';
-      try { await doReset(); closeSheet(); S.rangeCache = {}; S.dayCache = {}; toast('تم تصفير البيانات'); go('dashboard'); } catch (er) { b.disabled = false; b.textContent = 'صفّر الحين'; fail(er); } };
+      try { await doReset(); closeSheet(); S.rangeCache = {}; toast('تم تصفير البيانات'); go('dashboard'); } catch (er) { b.disabled = false; b.textContent = 'صفّر الحين'; fail(er); } };
   });
 }
 async function doReset() {
